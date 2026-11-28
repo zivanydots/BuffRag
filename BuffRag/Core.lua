@@ -1,6 +1,6 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.47"
+F.version = "0.2.48"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
@@ -456,7 +456,15 @@ function F:Attach(frame, kind)
         F:BeginFrameCombatCast(button,mouse,down)
     end)
     click:SetScript("PostClick",function(button,mouse,down)F:EndFrameCombatCast(button,mouse,down)end)
-    self.overlays[frame] = { indicators = indicators, click = click, compact = compact, frameKind=kind or "party" }
+    local modifierClick = CreateFrame("Button", nil, frame, "SecureActionButtonTemplate")
+    modifierClick:SetAllPoints(frame)
+    modifierClick:SetFrameLevel(frame:GetFrameLevel() + 22)
+    modifierClick:RegisterForClicks("AnyUp", "AnyDown")
+    modifierClick:SetAttribute("useOnKeyDown", false)
+    modifierClick:SetAttribute("type1", "click")
+    modifierClick:SetAttribute("clickbutton1", click)
+    modifierClick:Hide()
+    self.overlays[frame] = { indicators = indicators, click = click, modifierClick = modifierClick, compact = compact, frameKind=kind or "party" }
 end
 function F:Discover()
     local function consider(frame, kind)
