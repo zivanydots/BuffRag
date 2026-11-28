@@ -844,10 +844,11 @@ function F:Refresh(triggers)
         elseif dual then
             driver="[@"..unit..",noexists] hide; "..combatDriver.."[combat] hide; [@"..unit..",nohelp] hide; "..driver
         else driver=combatDriver.."[combat] hide; "..driver end
-        if overlay.driver~=driver then
-            RegisterStateDriver(click,"visibility",driver)
-            RegisterStateDriver(overlay.modifierClick,"visibility",driver)
-            overlay.driver=driver
+        if overlay.driver~=driver then RegisterStateDriver(click,"visibility",driver);overlay.driver=driver end
+        local modifierDriver=cleanup and driver or ((dual and ("[@"..unit..",noexists] hide; ") or "")..combatDriver.."hide")
+        if overlay.modifierDriver~=modifierDriver then
+            RegisterStateDriver(overlay.modifierClick,"visibility",modifierDriver)
+            overlay.modifierDriver=modifierDriver
         end
         click:SetAttribute('dual-profile',dual)
         local relation="friendly"
