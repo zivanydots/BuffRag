@@ -2,7 +2,7 @@ local _, F = ...
 function F:CreateListSearch(page,update)
     local box=CreateFrame("EditBox",nil,page,"SearchBoxTemplate")
     box:SetSize(175,22)
-    box:SetPoint("TOPRIGHT",page,"TOPRIGHT",-8,4)
+    box:SetPoint("RIGHT",self.options.settingsButton,"LEFT",-8,0)
     box:SetAutoFocus(false)
     box:HookScript("OnTextChanged",function(self)
         self.query=self:GetText():match("^%s*(.-)%s*$"):lower()

@@ -140,7 +140,8 @@ local function previewSampleNameplate(api)
     local frame=F.sampleDRNameplate
     if not frame then
         frame=CreateFrame("Frame",nil,UIParent)
-        frame:SetFrameStrata("HIGH")
+        frame:SetFrameStrata("MEDIUM")
+        frame:SetFrameLevel(1)
         local bar=frame:CreateTexture(nil,"BACKGROUND")
         bar:SetAllPoints()
         bar:SetColorTexture(.45,.12,.12,.95)
@@ -394,7 +395,7 @@ function F:RefreshTestUI(excludedNameplate)
         local scope=(kind=="raidParty" and "party") or (isSelf and "self") or kind
         local row=self.previews[frame]
         if not row then
-            row=CreateFrame("Frame",nil,UIParent); row:SetFrameStrata("HIGH"); row:EnableMouse(false)
+            row=CreateFrame("Frame",nil,UIParent); row:SetFrameStrata("MEDIUM"); row:SetFrameLevel(1); row:EnableMouse(false)
             row.squares={}; self.previews[frame]=row
         end
         local layoutKind=drPreview and F.drLayoutKinds[kind] or kind

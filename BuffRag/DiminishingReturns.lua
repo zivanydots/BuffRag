@@ -271,7 +271,8 @@ local function render(row,frame,states,now,kind)
     end
     if not row then
         row=CreateFrame("Frame",nil,UIParent)
-        row:SetFrameStrata("HIGH")
+        row:SetFrameStrata("MEDIUM")
+        row:SetFrameLevel(1)
         row:EnableMouse(false)
         row.icons={}
     end

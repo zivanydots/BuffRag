@@ -13,17 +13,17 @@ function F:CreateBuffList(panel,page)
     for _,entry in ipairs(self.catalogue) do if entry.kind=="poison" then hasOptions=true; break end end
     local hasEarly=false
     for _,entry in ipairs(self.catalogue) do if self:SupportsEarlyReapply(entry) then hasEarly=true; break end end
-    local reorderX,columnStep=1029,62
+    local reorderX,columnStep=1029,self.optionCheckboxSpacing
     local lastCheckboxX=reorderX-columnStep-(32-18)/2
     local priorityX=lastCheckboxX-(hasKeep and columnStep or 0)
     local queueX=priorityX-6*columnStep
-    local optionWidth=hasOptions and 170 or (hasEarly and 100 or 0)
+    local optionWidth=hasOptions and 176 or (hasEarly and 100 or 0)
     local nameWidth=queueX-142-optionWidth
     local earlyX=queueX-100
     local scopeX=queueX+columnStep
     local function column(label,x,y,bypassShift)
-        local heading=self:AddOptionsText(page,label,x-19,y or -64,70)
-        heading:SetWidth(70)
+        local heading=self:AddOptionsText(page,label,x-6,y or -64,columnStep)
+        heading:SetWidth(columnStep)
         heading:SetJustifyH("CENTER")
         F:FlexColumn(heading,bypassShift)
         return heading
@@ -40,7 +40,7 @@ function F:CreateBuffList(panel,page)
     for index,label in ipairs({"Self","Party","Raid","Target","Focus"}) do column(label,scopeX+(index-1)*columnStep,nil,columnStep) end
     local bypassHeading=column("Bypass Q",priorityX,-46)
     panel.buffBypassModifier=column("",priorityX)
-    if hasKeep then panel.keepHeading=column("Keep in bag",lastCheckboxX) end
+    if hasKeep then panel.keepHeading=column("Keep\nin bag",lastCheckboxX,-46) end
     local rows={}
     local search=F:CreateListSearch(page,function() panel:UpdateBuffRows();content.scroll:SetVerticalScroll(0) end)
     panel.buffSearch=search

@@ -1,5 +1,6 @@
 local _,F=...
-F.minimumWindowWidth=1020
+F.minimumWindowWidth=940
+F.optionCheckboxSpacing=44
 local function hiddenColumnShift(entry,bypass,combat)
     return (not bypass and entry.bypassShift or 0)+(not combat and entry.combatShift or 0)
         +(entry.content and entry.content.listExtra or 0)

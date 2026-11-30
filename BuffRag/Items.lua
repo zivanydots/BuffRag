@@ -151,22 +151,24 @@ function F:CreateItemsPage(panel,page)
     local tableTop=90
     local content=F:CreateTableBody(page,tableTop,8)
     panel.itemContent=content
-    local cogX,columnStep=956,44
+    local cogX,columnStep=956,F.optionCheckboxSpacing
     local combatX=cogX-columnStep-(32-24)/2
     local queueX=combatX-7*columnStep
     local statusX=queueX-76
     local nameWidth=statusX-192
     text("Enabled",22,-64,65)
-    local buffHeading=text("Enable in\nBuff Mode",71,-54,48);buffHeading:SetJustifyH("CENTER")
+    local buffHeading=text("Buff\nMode",58,-54,64);buffHeading:SetJustifyH("CENTER")
     text("Item",182,-64,nameWidth)
     F:FlexColumn(text("Status",statusX,-64,65),columnStep,columnStep)
     local combatHeading,bypassHeading
-    for index,label in ipairs({"Queue","Self","Party","Raid","Target","Focus","Bypass Q","Enable in\nCombat\nMode"}) do
+    for index,label in ipairs({"Queue","Self","Party","Raid","Target","Focus","Bypass Q","Combat\nMode"}) do
         local queue=label=="Queue" or label=="Bypass Q"
         local x=queueX-11+(index-1)*columnStep
         local bypassShift=index<=6 and columnStep or 0
         local combatShift=index<=7 and columnStep or 0
-        local heading=text(label,x,queue and -46 or index==8 and -48 or -64,columnStep); heading:SetJustifyH("CENTER");F:FlexColumn(heading,bypassShift,combatShift)
+        local heading=text(label,x,queue and -46 or index==8 and -54 or -64,columnStep)
+        heading:SetWidth(columnStep)
+        heading:SetJustifyH("CENTER");F:FlexColumn(heading,bypassShift,combatShift)
         if queue then
             local modifier=text("",x,-64,columnStep);modifier:SetJustifyH("CENTER");F:FlexColumn(modifier,bypassShift,combatShift)
             if label=="Queue" then panel.itemQueueModifier=modifier else panel.itemBypassModifier=modifier end
@@ -202,7 +204,7 @@ function F:CreateItemsPage(panel,page)
         row.number=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
         row.number:SetPoint("LEFT",6,0); row.number:SetWidth(22); row.number:SetJustifyH("LEFT")
         row.enabled=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate"); row.enabled:SetPoint("LEFT",30,0)
-        row.buffVisible=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");row.buffVisible:SetPoint("LEFT",82,0)
+        row.buffVisible=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");row.buffVisible:SetPoint("LEFT",30+columnStep,0)
         row:EnableMouse(true)
         row.icon=row:CreateTexture(nil,"ARTWORK"); row.icon:SetSize(26,26); row.icon:SetPoint("LEFT",148,0)
         row.name=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); row.name:SetPoint("LEFT",182,0); row.name:SetWidth(nameWidth); row.name:SetJustifyH("LEFT")

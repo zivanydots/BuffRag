@@ -85,7 +85,7 @@ function F:CreateCombatPage(panel,page)
         local text=F:AddOptionsText(tableChrome,label,x,y or -106,width);text:SetJustifyH("CENTER");return text
     end
     local nameX=162
-    header("Enabled",20,60);header("Enable in\nBuff Mode",68,65,-100)
+    header("Enabled",20,60);header("Buff\nMode",58,64,-100)
     local spellHeading=header("Spell / Ability",nameX,335)
     local rankHeading=header("Level / Rank",0,140)
     local modifierHeading=header("Modifier",0,105)
@@ -239,7 +239,7 @@ function F:CreateCombatPage(panel,page)
         local background=row:CreateTexture(nil,"BACKGROUND");background:SetAllPoints();background:SetColorTexture(1,.82,0,index%2==0 and .055 or 0)
         row.number=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall");row.number:SetPoint("LEFT",6,0)
         row.enabled=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");row.enabled:SetPoint("LEFT",30,0)
-        row.outOfCombat=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");row.outOfCombat:SetPoint("LEFT",81,0)
+        row.outOfCombat=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");row.outOfCombat:SetPoint("LEFT",30+F.optionCheckboxSpacing,0)
         if row.outOfCombat.SetMotionScriptsWhileDisabled then row.outOfCombat:SetMotionScriptsWhileDisabled(true) end
         row.outOfCombat:SetScript("OnClick",function()
             if row.data then F:SetCombatOutOfCombat(row.data.key,row.data.scope,row.outOfCombat:GetChecked()) end
