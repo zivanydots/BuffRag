@@ -68,7 +68,7 @@ function F:ResetDisplayedDefaults(global,settingsOnly)
     elseif settingsOnly then
         for _,key in ipairs(globalOptionKeys) do copy(key) end
     elseif tab==1 then
-        for _,key in ipairs({'priority','selfPriority','targetScopes','buffs','priorityBuffs','standardQueue','buffEnabled','itemsEnabled','poisonHands'})do copy(key)end
+        for _,key in ipairs({'priority','selfPriority','targetScopes','buffs','priorityBuffs','standardQueue','buffEnabled','reapplyEarly','itemsEnabled','poisonHands'})do copy(key)end
         for _,entry in ipairs(self.catalogue)do keep(entry)end
     elseif tab==2 then
         copy('items');copy('itemsEnabled')

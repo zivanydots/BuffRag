@@ -11,11 +11,15 @@ function F:CreateBuffList(panel,page)
     panel.hasKeepColumn=hasKeep
     local hasOptions=false
     for _,entry in ipairs(self.catalogue) do if entry.kind=="poison" then hasOptions=true; break end end
+    local hasEarly=false
+    for _,entry in ipairs(self.catalogue) do if self:SupportsEarlyReapply(entry) then hasEarly=true; break end end
     local reorderX,columnStep=1029,62
     local lastCheckboxX=reorderX-columnStep-(32-18)/2
     local priorityX=lastCheckboxX-(hasKeep and columnStep or 0)
     local queueX=priorityX-6*columnStep
-    local nameWidth=queueX-142-(hasOptions and 170 or 0)
+    local optionWidth=hasOptions and 170 or (hasEarly and 100 or 0)
+    local nameWidth=queueX-142-optionWidth
+    local earlyX=queueX-100
     local scopeX=queueX+columnStep
     local function column(label,x,y,bypassShift)
         local heading=self:AddOptionsText(page,label,x-19,y or -64,70)
@@ -26,6 +30,11 @@ function F:CreateBuffList(panel,page)
     end
     self:AddOptionsText(page,"Enabled",22,-64,65)
     self:AddOptionsText(page,"Buff / Ability",130,-64,nameWidth)
+    if hasEarly then
+        local heading=self:AddOptionsText(page,"Reapply\nearly",earlyX,-46,90)
+        heading:SetJustifyH("CENTER")
+        self:FlexColumn(heading,columnStep)
+    end
     column("Queue",queueX,-46,columnStep)
     panel.buffQueueModifier=column("",queueX,nil,columnStep)
     for index,label in ipairs({"Self","Party","Raid","Target","Focus"}) do column(label,scopeX+(index-1)*columnStep,nil,columnStep) end
@@ -55,6 +64,24 @@ function F:CreateBuffList(panel,page)
         row.enabled=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
         row.enabled:SetPoint("LEFT",30,0)
         row.enabled:SetScript("OnClick",function() F:SetBuffEnabled(row.key,row.enabled:GetChecked()) end)
+        if hasEarly then
+            row.early=CreateFrame("DropdownButton",nil,row,"WowStyle1DropdownTemplate")
+            row.early:SetPoint("LEFT",earlyX,0);row.early:SetSize(90,26)
+            row.early:SetupMenu(function(_,root)
+                for value=0,5 do
+                    local minutes=value
+                    local label=minutes==0 and "Off" or (minutes.." min")
+                    root:CreateRadio(label,function() return F.db.reapplyEarly[row.key]==minutes end,
+                        function() F:SetBuffReapplyEarly(row.key,minutes) end)
+                end
+            end)
+            row.early:SetScript("OnEnter",function()
+                GameTooltip:SetOwner(row.early,"ANCHOR_RIGHT");GameTooltip:SetText("Reapply before expiry")
+                GameTooltip:AddLine("Choose how many minutes before this buff expires its icon returns in Buff Mode. The icon can then be clicked or used by its queue. Off waits until the buff is missing.",.8,.8,.8,true)
+                GameTooltip:Show()
+            end)
+            row.early:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        end
         row.icon=row:CreateTexture(nil,"ARTWORK"); row.icon:SetPoint("LEFT",96,0); row.icon:SetSize(26,26)
         row.label=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); row.label:SetPoint("LEFT",130,0)
         row.label:SetWidth(nameWidth); row.label:SetJustifyH("LEFT")
@@ -124,6 +151,7 @@ function F:CreateBuffList(panel,page)
         end)
         F:FlexName(row.label,columnStep);F:FlexRow(row)
         F:FlexColumn(row.queue,columnStep);F:FlexColumn(row.priority)
+        if row.early then F:FlexColumn(row.early,columnStep)end
         for _,control in pairs(row.scopes)do F:FlexColumn(control,columnStep)end
         if row.keep then F:FlexColumn(row.keep)end
         if row.extra then F:FlexColumn(row.extra,columnStep)end
@@ -159,6 +187,13 @@ function F:CreateBuffList(panel,page)
                 local editable=available and not InCombatLockdown()
                 local enabled=F:BuffRowEnabled(key)
                 row.enabled:SetChecked(enabled); row.enabled:SetEnabled(editable)
+                if row.early then
+                    row.early:SetShown(F:SupportsEarlyReapply(entry))
+                    row.early:SetEnabled(editable)
+                    local minutes=F.db.reapplyEarly[key]
+                    row.early:SetDefaultText(minutes>0 and (minutes.." min") or "Off")
+                    if row.early.GenerateMenu then row.early:GenerateMenu() end
+                end
                 row.available=available
                 row.label:SetText(entry.label)
                 F:ResizeRowNameTooltip(row.label)

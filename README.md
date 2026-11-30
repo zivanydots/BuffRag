@@ -21,6 +21,7 @@ If Buff Rag warns about FelBot, disable FelBot in WoW's AddOns list and reload.
 Enable the buffs you want, choose which frames show each icon, and drag rows or use the arrows to set the order. A buff supplied by another player also clears its missing-buff icon. Unlearned abilities are greyed out.
 
 - **Queue** runs through selected entries in order. Hold **SHIFT** by default and left-click the unit frame.
+- **Reapply early** can return an active buff to Buff Mode before it expires. Choose Off or 1–5 minutes for each eligible spell. The icon can then be clicked or used by its queue.
 - **Bypass Q** is off by default. Enable it under **Global Settings → Buff Mode** to show the extra column in Buff Mode and Bag Items. Hold **CTRL** by default and left-click a frame to run only Bypass Q entries in list order, skipping the standard queue.
 - **Manual casting** works by clicking an available icon. Leave the queue boxes clear for actions you only want to use this way.
 - **Self-buff shortcut** applies the next eligible Queue entry to your own character. Set it under **Global Settings → Buff Mode**, where you can also change the frame-click modifiers.

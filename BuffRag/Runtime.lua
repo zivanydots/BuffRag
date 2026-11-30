@@ -17,6 +17,7 @@ F.defaults.bypassEnabled = false
 F.defaults.priorityBuffs = {}
 F.defaults.standardQueue = {}
 F.defaults.buffEnabled = {}
+F.defaults.reapplyEarly = {}
 F.defaults.combatBuffs = {}
 for _, entry in ipairs(F.catalogue) do
     F.spells[entry.key] = entry
@@ -28,6 +29,7 @@ for _, entry in ipairs(F.catalogue) do
     F.defaults.priorityBuffs[entry.key] = false
     F.defaults.standardQueue[entry.key] = true
     F.defaults.buffEnabled[entry.key] = true
+    F.defaults.reapplyEarly[entry.key] = 0
     F.defaults.combatBuffs[entry.key] = false
 end
 F.defaults.buffTargets = {self=true,group=true}
@@ -106,6 +108,12 @@ function F:UpgradeSettings(settings)
         end
     end
     fill(settings, self.defaults)
+    for _,entry in ipairs(self.catalogue) do
+        local minutes=settings.reapplyEarly[entry.key]
+        if minutes==true then minutes=2 elseif minutes==false then minutes=0 end
+        minutes=tonumber(minutes)
+        settings.reapplyEarly[entry.key]=minutes and minutes>=1 and minutes<=5 and minutes==math.floor(minutes) and minutes or 0
+    end
     if legacyHeader then
         local previousHeight=(math.max(1160,tonumber(settings.windowWidth)or 1160)-24)*120/1016
         settings.windowHeight=math.floor(settings.windowHeight-math.max(0,previousHeight-self.headerHeight)+.5)
@@ -180,6 +188,16 @@ function F:SetBuffQueue(key,enabled)
     local entry=self.spells[key]
     if InCombatLockdown() or not self:BuffAvailable(entry) or entry.kind=="items" or entry.manual then return end
     self.db.standardQueue[key]=enabled==true
+    self:Refresh()
+end
+function F:SupportsEarlyReapply(entry)
+    return entry and entry.kind==nil and not entry.manual and not entry.created
+end
+function F:SetBuffReapplyEarly(key,minutes)
+    local entry=self.spells[key]
+    if InCombatLockdown() or not self:SupportsEarlyReapply(entry) or not self:BuffAvailable(entry) then return end
+    if type(minutes)~="number" or minutes<0 or minutes>5 or minutes~=math.floor(minutes) then return end
+    self.db.reapplyEarly[key]=minutes
     self:Refresh()
 end
 function F:SetBuffScope(key,scope,enabled)
@@ -323,11 +341,36 @@ function F:FamilyActive(entry,unit)
         end
     end
     local snapshot=self:ReadHelpfulAuras(unit)
+    local early=self:SupportsEarlyReapply(entry) and self.db.reapplyEarly[entry.key] or 0
+    local expiring=false
     for _,aura in ipairs(snapshot.auras) do
         if not public(aura.name) or not public(aura.spellId) then return true end
-        if ids[aura.spellId] or names[aura.name] then return true end
+        if ids[aura.spellId] or names[aura.name] then
+            if early==0 then return true end
+            local expires=aura.expirationTime
+            if not public(expires) or type(expires)~="number" or expires<=0 then return true end
+            local due=expires-early*60
+            if due>GetTime() then
+                if self.earlyBuffNextAt==nil or due<self.earlyBuffNextAt then self.earlyBuffNextAt=due end
+                return true
+            end
+            expiring=true
+        end
     end
+    if expiring then return false end
     return not snapshot.complete
+end
+function F:ScheduleEarlyBuffRefresh(due)
+    if self.earlyBuffTimerAt==due then return end
+    self.earlyBuffTimerAt=due
+    self.earlyBuffTimerGeneration=(self.earlyBuffTimerGeneration or 0)+1
+    local generation=self.earlyBuffTimerGeneration
+    if not due then return end
+    C_Timer.After(math.max(.05,due-GetTime()+.05),function()
+        if F.earlyBuffTimerGeneration~=generation then return end
+        F.earlyBuffTimerAt=nil
+        if not InCombatLockdown() then F:RequestRefresh("Early buff reapplication") end
+    end)
 end
 local function spellUsable(id)
     local usable=C_Spell.IsSpellUsable(id)
@@ -621,6 +664,7 @@ function F:Refresh(triggers)
     self:DiscoverCombatSpells(perf)
     if perf then self:MarkPerfRefresh(perf,"combatBook") end
     self.helpfulAuraCache={}
+    self.earlyBuffNextAt=nil
     self:RefreshItemBuffs()
     if perf then self:MarkPerfRefresh(perf,"itemBuffs") end
     self:RefreshSingleRecipientBuffs()
@@ -892,6 +936,7 @@ function F:Refresh(triggers)
         if perf then self:MarkPerfRefresh(perf,"layout") end
     end
     self.helpfulAuraCache=nil
+    self:ScheduleEarlyBuffRefresh(self.earlyBuffNextAt)
     self.buffSpellUsability,self.refreshSpellUsability=self.refreshSpellUsability,nil
     self:UpdateRange(true); self:UpdateActivation(); self:SyncCombatKeybinds(keybinds)
     if self.testUI then self:RefreshTestUI() end
