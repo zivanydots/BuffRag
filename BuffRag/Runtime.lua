@@ -710,6 +710,7 @@ function F:Refresh(triggers)
             end
         end
         click:SetAttribute("unit",public(unit) and unit or nil)
+        overlay.modifierClick:SetAttribute("unit",public(unit) and unit or nil)
         local displayed,nextAction,nextPriorityAction={},nil,nil
         local keyboardAction,keyboardPriorityAction
         local blockedAction,blockedPriorityAction,blockedKeyboardAction,blockedKeyboardPriorityAction
@@ -731,6 +732,7 @@ function F:Refresh(triggers)
             elseif overlay.cleanupMode then perf.left=perf.left+1 end
         end
         overlay.cleanupMode=not not cleanup;click.cleanupMode=overlay.cleanupMode
+        overlay.modifierClick.cleanupMode=overlay.cleanupMode
         if not duel and not self.testUI and #combatCandidates>0 and UnitExists(unit) and UnitIsConnected(unit) then
             candidates=self:FrameOutOfCombatCandidates(unit,overlay.frameKind,combatCandidates,cleanup)
         elseif cleanup then candidates=cleanup end
@@ -746,6 +748,7 @@ function F:Refresh(triggers)
             click.buffQueue={unit=unit,kind=overlay.frameKind,guid=public(guid) and guid or nil,
                 standard=modifier,bypass=priorityModifier,candidates=candidates,count=normalCount}
         end
+        overlay.modifierClick.buffQueue=click.buffQueue
         for _,candidate in ipairs(combatCandidates) do
             if not candidate.allowDead or candidate.combatRes then candidates[#candidates+1]=candidate end
         end
@@ -896,7 +899,7 @@ function F:Refresh(triggers)
             driver="[@"..unit..",noexists] hide; "..combatDriver.."[combat] hide; [@"..unit..",nohelp] hide; "..driver
         else driver=combatDriver.."[combat] hide; "..driver end
         if overlay.driver~=driver then RegisterStateDriver(click,"visibility",driver);overlay.driver=driver end
-        local modifierDriver=cleanup and driver or ((dual and ("[@"..unit..",noexists] hide; ") or "")..combatDriver.."hide")
+        local modifierDriver=driver
         if overlay.modifierDriver~=modifierDriver then
             RegisterStateDriver(overlay.modifierClick,"visibility",modifierDriver)
             overlay.modifierDriver=modifierDriver
@@ -917,6 +920,10 @@ function F:Refresh(triggers)
         if click.combatState~=combatState then
             RegisterStateDriver(click,"combat",combatState)
             click.combatState=combatState
+        end
+        if overlay.modifierClick.combatState~=combatState then
+            RegisterStateDriver(overlay.modifierClick,"combat",combatState)
+            overlay.modifierClick.combatState=combatState
         end
         if not cleanup then click.combatButtons=click.combatButtonsByRelation[relation] end
         if frame==PlayerFrame then
