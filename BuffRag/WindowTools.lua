@@ -1,7 +1,9 @@
 local _, F = ...
 local bindingAction="CLICK BuffRagActivateButton:LeftButton"
 function F:CreateFloatingOptions(name,width,height)
-    local window=CreateFrame("Frame",name,UIParent,"BackdropTemplate")
+    local window=CreateFrame("Frame",name,UIParent,"BackdropTemplate,SecureHandlerStateTemplate")
+    window:SetAttribute("_onstate-combat",[[if newstate=="combat" then self:Hide() end]])
+    RegisterStateDriver(window,"combat","[combat] combat; safe")
     window:SetSize(width,height)
     window:SetClampedToScreen(true)
     window:SetFrameStrata("DIALOG")
@@ -31,8 +33,54 @@ function F:CreateFloatingOptions(name,width,height)
     end
     window:MakeDraggable(window)
     window:SetScript("OnHide",function() window:StopMovingOrSizing() end)
+    self.floatingOptions=self.floatingOptions or {}
+    self.floatingOptions[#self.floatingOptions+1]=window
+    window:HookScript("OnShow",function()
+        if not InCombatLockdown() then window.wasOpenOutsideCombat=true end
+    end)
+    window:HookScript("OnHide",function()
+        if not F.suspendingOptionsForCombat and not InCombatLockdown() then
+            window.wasOpenOutsideCombat=false
+        end
+    end)
     window:Hide()
     return window
+end
+function F:HideOptionsForCombat()
+    local panel=self.options
+    self.resumeOptionsAfterCombat=(panel and panel:IsShown()) or self.editingOptions or self.resumeOptionsAfterCombat
+    self.combatOptionsWasCollapsed=panel and panel.collapsed==true or false
+    self.combatSavePromptOpen=self.awaitingOptionsDecision and self.savePrompt and self.savePrompt:IsShown() or false
+    local hidden={}
+    self.suspendingOptionsForCombat=true
+    for _,window in ipairs(self.floatingOptions or {}) do
+        if window:IsShown() or window.wasOpenOutsideCombat then
+            hidden[#hidden+1]=window
+            if window:IsShown() then window:Hide() end
+        end
+    end
+    self.suspendingOptionsForCombat=nil
+    self.combatHiddenWindows=#hidden>0 and hidden or nil
+end
+function F:RestoreOptionsAfterCombat()
+    if InCombatLockdown() then return end
+    local panel=self.options
+    local reopen=self.resumeOptionsAfterCombat
+    local collapsed=self.combatOptionsWasCollapsed
+    local prompt=self.combatSavePromptOpen
+    local windows=self.combatHiddenWindows or {}
+    self.resumeOptionsAfterCombat=nil
+    self.combatOptionsWasCollapsed=nil
+    self.combatSavePromptOpen=nil
+    self.combatHiddenWindows=nil
+    if reopen and panel and not panel:IsShown() then panel:Show() end
+    if reopen and panel and panel.collapsed~=collapsed then self:SetOptionsCollapsed(collapsed) end
+    for _,window in ipairs(windows) do
+        window:Show()
+        if window.Sync then window:Sync() end
+        if panel and window==panel.iconOptions then self:SetTestMode(window.mode) end
+    end
+    if prompt and reopen and panel and panel:IsShown() then self:RequestOptionsClose() end
 end
 function F:CreateDetailOptions(name,width,height)
     local window=self:CreateFloatingOptions(name,width,height)

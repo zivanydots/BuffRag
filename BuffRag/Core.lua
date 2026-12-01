@@ -1,6 +1,6 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.51"
+F.version = "0.2.52"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
@@ -562,20 +562,16 @@ events:SetScript("OnEvent", function(_, event, name, success, spellID)
         C_Timer.After(3,function() F:CheckAddonConflicts() end)
     elseif event=="PLAYER_REGEN_ENABLED" then
         F:CheckAddonConflicts()
-        if F.resumeOptionsAfterCombat then
-            F.resumeOptionsAfterCombat=nil
-            if F:OptionsDirty() and not F.options:IsShown() then
-                F.options:Show()
-                F:Print("Your unsaved settings are still open. Click Save to keep them.")
-            end
+        if F.resumeOptionsAfterCombat or F.combatHiddenWindows then
+            C_Timer.After(0,function() F:RestoreOptionsAfterCombat() end)
         end
     end
     if event == "PLAYER_REGEN_DISABLED" then
+        F:HideOptionsForCombat()
         if F.testUI then F:SetTestUI(false) end                                                 
         F:DeferAddonConflictPrompt()
         F.awaitingOptionsDecision = false
         if F.savePrompt then F.savePrompt:Hide() end
-        if F.perfReportWindow then F.perfReportWindow:Hide() end
                                                                                  
         GameTooltip:Hide()
     end

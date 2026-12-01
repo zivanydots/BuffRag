@@ -347,7 +347,8 @@ function F:CreateOptions()
         if panel.profileTransfer then panel.profileTransfer:Hide() end
         if panel.CancelCombatKeyCapture then panel:CancelCombatKeyCapture() end
         if InCombatLockdown() then
-            F.resumeOptionsAfterCombat=F:OptionsDirty()
+            F.resumeOptionsAfterCombat=true
+            if F.combatOptionsWasCollapsed==nil then F.combatOptionsWasCollapsed=panel.collapsed==true end
             F:SetTestUI(false)
             GameTooltip:Hide()
             return
