@@ -564,10 +564,16 @@ end
 function F:CombatSupportsOutOfCombat(group)
     return group~=nil and not (group.buff or group.itemPlaceholder or group.deadTarget)
 end
+function F:CombatBuffModeQueue(modifier)
+    if not modifier or modifier=="icon" then return end
+    if modifier==self.db.frameModifier then return "standard" end
+    if modifier==self:BypassModifier() then return "bypass" end
+end
 function F:SetCombatOutOfCombat(key,scope,enabled)
     if InCombatLockdown() then return end
     local group=self.combatCatalogue[key];local frame=self:CombatFrameSettings(key,scope)
     if not self:CombatSupportsOutOfCombat(group) or not group.learned or not group.allowed[scope] or not frame or not frame.enabled then return end
+    if enabled and self:CombatBuffModeQueue(self.db.combatRows[key].bindings[scope]) then return end
     frame.outOfCombat=enabled==true or nil
     self:Refresh()
 end

@@ -428,7 +428,7 @@ function F:CreateOptions()
         end
     end
     settingsButton:SetScript("OnClick",function()
-        F:ToggleGlobalSettings()
+        F:ToggleGlobalSettings(panel.selectedTab==3 and 2 or 1)
     end)
     settingsButton:SetScript("OnEnter",function(button)
         settingsIcon:SetAlpha(1)

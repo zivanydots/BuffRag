@@ -26,11 +26,13 @@ function F:CreateGlobalSettings(panel)
     local tabs,pages={},{}
     local function selectPage(index)
         if panel.CancelBindingCapture then panel:CancelBindingCapture() end
+        window.selectedPage=index
         for i,page in ipairs(pages) do
             page:SetShown(i==index)
             F:SelectOptionsTab(tabs[i],i==index)
         end
     end
+    function window:SelectPage(index) selectPage(index) end
     for index,label in ipairs({"Buff Mode","Combat Mode","DR","General"}) do
         local tab=self:CreateOptionsTab(window,label,114,22)
         tab:SetPoint("TOPLEFT",12+(index-1)*118,-39)
@@ -172,13 +174,17 @@ function F:CreateGlobalSettings(panel)
     selectPage(1)
 end
 
-function F:ToggleGlobalSettings()
+function F:ToggleGlobalSettings(pageIndex)
     if InCombatLockdown() then return end
     local panel=self.options
     local window=panel.globalSettings
-    if window:IsShown() then window:Hide();return end
+    if window:IsShown() then
+        if pageIndex and window.selectedPage~=pageIndex then window:SelectPage(pageIndex);window:Sync();return end
+        window:Hide();return
+    end
     if panel.CancelCombatKeyCapture then panel:CancelCombatKeyCapture() end
     self:PositionFloatingOptions(window,panel,"CENTER",0,0)
+    if pageIndex then window:SelectPage(pageIndex) end
     window:Sync()
     window:Show()
 end

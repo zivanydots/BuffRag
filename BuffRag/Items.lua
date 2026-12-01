@@ -155,15 +155,18 @@ function F:CreateItemsPage(panel,page)
     local combatX=cogX-columnStep-(32-24)/2
     local queueX=combatX-7*columnStep
     local statusX=queueX-76
-    local nameWidth=statusX-192
+    local nameWidth=statusX-178
     text("Enabled",22,-64,65)
     local buffHeading=text("Buff\nMode",58,-54,64);buffHeading:SetJustifyH("CENTER")
-    text("Item",182,-64,nameWidth)
+    local itemHeading=text("Item",134,-64,nameWidth+34)
+    itemHeading:SetJustifyH("CENTER")
+    F:FlexName(itemHeading,columnStep,columnStep)
+    F.flexNames[#F.flexNames].content=content
     F:FlexColumn(text("Status",statusX,-64,65),columnStep,columnStep)
     local combatHeading,bypassHeading
     for index,label in ipairs({"Queue","Self","Party","Raid","Target","Focus","Bypass Q","Combat\nMode"}) do
         local queue=label=="Queue" or label=="Bypass Q"
-        local x=queueX-11+(index-1)*columnStep
+        local x=queueX-6+(index-1)*columnStep
         local bypassShift=index<=6 and columnStep or 0
         local combatShift=index<=7 and columnStep or 0
         local heading=text(label,x,queue and -46 or index==8 and -54 or -64,columnStep)
@@ -206,8 +209,8 @@ function F:CreateItemsPage(panel,page)
         row.enabled=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate"); row.enabled:SetPoint("LEFT",30,0)
         row.buffVisible=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");row.buffVisible:SetPoint("LEFT",30+columnStep,0)
         row:EnableMouse(true)
-        row.icon=row:CreateTexture(nil,"ARTWORK"); row.icon:SetSize(26,26); row.icon:SetPoint("LEFT",148,0)
-        row.name=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); row.name:SetPoint("LEFT",182,0); row.name:SetWidth(nameWidth); row.name:SetJustifyH("LEFT")
+        row.icon=row:CreateTexture(nil,"ARTWORK"); row.icon:SetSize(26,26); row.icon:SetPoint("LEFT",134,0)
+        row.name=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); row.name:SetPoint("LEFT",168,0); row.name:SetWidth(nameWidth); row.name:SetJustifyH("LEFT")
         F:SetRowDetailTooltip(row,function(area)
             local entry=F.db.items[row.itemIndex]
             if not entry then return end

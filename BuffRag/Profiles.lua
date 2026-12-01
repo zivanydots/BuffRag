@@ -18,6 +18,11 @@ local function snapshot(self,source)
     for _,row in pairs(copy.combatRows) do
         for _,frame in pairs(row.frames or {}) do frame.keybindOverride=nil end
     end
+    for _,item in ipairs(copy.items or {}) do
+        for _,binding in pairs(item.keybinds or {}) do
+            if type(binding)=='table' then binding.keybindOverride=nil end
+        end
+    end
     return copy
 end
 
@@ -52,6 +57,19 @@ local function reportSettings(self,settings)
             end
         end
         if enabled and (not group or not group.learned) then unavailable=unavailable+1 end
+    end
+    for _,item in ipairs(settings.items or {}) do
+        for _,binding in pairs(item.keybinds or {}) do
+            local chord=type(binding)=='table' and binding.key or binding
+            if chord and not seen[chord] and GetBindingAction then
+                seen[chord]=true
+                local action,override=GetBindingAction(chord),GetBindingAction(chord,true)
+                if (action and action~='') or (override and override~=''
+                    and not (self.itemKeyActionNames and self.itemKeyActionNames[override])) then
+                    conflicts=conflicts+1
+                end
+            end
+        end
     end
     return unavailable,conflicts
 end
@@ -93,7 +111,7 @@ function F:SwitchNamedProfile(name)
     local manager=self.options and self.options.profileManager
     if manager and manager:IsShown() then manager.active:SetText("Active profile: "..name) end
     self:Print("Active profile: "..name)
-    if conflicts>0 then self:Print(conflicts.." Combat shortcuts conflict with existing bindings and stay inactive.") end
+    if conflicts>0 then self:Print(conflicts.." shortcuts conflict with existing bindings and stay inactive.") end
     return true
 end
 
@@ -179,6 +197,12 @@ local function sanitize(self,source)
         if type(item)=="table" then
             local clean=fields(item,itemSchema)
             clean.cleanseTypes=map(item.cleanseTypes,"boolean")
+            clean.keybinds={}
+            for _,scope in ipairs({'self','party','raid','target','focus'}) do
+                local saved=type(item.keybinds)=='table' and item.keybinds[scope]
+                local key=type(saved)=='table' and saved.key or saved
+                if type(key)=='string' and #key<=48 and not key:find('[%c|]') then clean.keybinds[scope]=key end
+            end
             result.items[#result.items+1]=clean
         end
     end

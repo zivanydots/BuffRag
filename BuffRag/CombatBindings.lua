@@ -29,7 +29,8 @@ function F:CanBindCombatRow(group,scope)
         and frame and frame.enabled and config.bindings[scope]=='icon'
 end
 
-function F:IsCombatKeyReserved(key)
+function F:IsCombatKeyReserved(key,ignoreItems)
+    if not ignoreItems and self:IsItemKeyReserved(key) then return true end
     for _,row in pairs(self.db.combatRows) do
         for scope in pairs(keyUnits) do
             local frame=row.frames and row.frames[scope]
@@ -45,6 +46,7 @@ local function keyStatus(self,key)
     local override=GetBindingAction(key,true)
     local external=override and override~='' and override~=action
         and not (self.combatKeyActionNames and self.combatKeyActionNames[override])
+        and not (self.itemKeyActionNames and self.itemKeyActionNames[override])
     return action and action~='' and action or nil,external
 end
 
@@ -56,6 +58,7 @@ function F:ValidateCombatKeybind(key,scope,chord,confirmedAction)
     for _,staged in ipairs(self.bindingDraft and self.bindingDraft.keys or {}) do
         if staged==chord then return false,'That key is reserved for the Buff Rag queue.' end
     end
+    if self:IsItemKeyReserved(chord) then return false,'That key is already assigned to a bag item.' end
     for other,config in pairs(self.db.combatRows) do
         local frame=config.frames and config.frames[scope]
         if other~=key and frame and frame.keybind==chord then return false,'That key is already assigned on this profile.' end

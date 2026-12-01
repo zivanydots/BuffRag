@@ -87,6 +87,7 @@ end
 function F:SuspendForAddonConflict()
     if InCombatLockdown() then return end
     self:SyncCombatKeybinds({})
+    if self.itemKeyOwner then ClearOverrideBindings(self.itemKeyOwner);self.itemKeyAssignments={} end
     self.selfAction,self.selfPriorityAction=nil,nil
     local function clear(button)
         for _,prefix in ipairs({"","shift-","ctrl-","alt-"}) do

@@ -66,6 +66,14 @@ function F:NormalizeItems(items)
         for _,kind in ipairs({'Magic','Curse','Disease','Poison','Bleed','Enrage'})do item.cleanseTypes[kind]=type(old.cleanseTypes)=='table'and old.cleanseTypes[kind]==true or nil end
         item.dispelReminders=old.dispelReminders~=false
         item.cleanseOverride=old.cleanseOverride==true
+        item.keybinds={}
+        for _,scope in ipairs({'self','party','raid','target','focus'}) do
+            local saved=type(old.keybinds)=='table' and old.keybinds[scope]
+            local key=type(saved)=='table' and saved.key or saved
+            if type(key)=='string' and #key<=48 and not key:find('[%c|]') then
+                item.keybinds[scope]={key=key,keybindOverride=type(saved)=='table' and saved.keybindOverride or nil}
+            end
+        end
     end
     return result
 end
@@ -172,17 +180,16 @@ function F:UpgradeSettings(settings)
         if entry.buffStockOnly then scopes.self=false end
         if entry.passive then scopes.self,scopes.party,scopes.raid,scopes.target,scopes.focus=false,false,false,false,false end
     end
+    settings.itemsEnabled=true
     return settings
 end
 function F:BuffRowEnabled(key)
     if key=="items" then return self.db.itemsEnabled end
-    return self.db.buffEnabled[key]~=false
-end
-function F:SetBuffEnabled(key,enabled)
-    if InCombatLockdown() or not self:BuffAvailable(self.spells[key]) then return end
-    if key=="items" then self.db.itemsEnabled=enabled==true
-    else self.db.buffEnabled[key]=enabled==true end
-    self:Refresh()
+    local entry=self.spells[key]
+    if not entry then return false end
+    if self:KeepsEntry(entry) then return true end
+    local scopes=self.db.targetScopes[key]
+    return scopes and (scopes.self or scopes.party or scopes.raid or scopes.target or scopes.focus) or false
 end
 function F:SetBuffQueue(key,enabled)
     local entry=self.spells[key]
@@ -938,7 +945,7 @@ function F:Refresh(triggers)
     self.helpfulAuraCache=nil
     self:ScheduleEarlyBuffRefresh(self.earlyBuffNextAt)
     self.buffSpellUsability,self.refreshSpellUsability=self.refreshSpellUsability,nil
-    self:UpdateRange(true); self:UpdateActivation(); self:SyncCombatKeybinds(keybinds)
+    self:UpdateRange(true); self:UpdateActivation(); self:SyncCombatKeybinds(keybinds); self:SyncItemKeybinds()
     if self.testUI then self:RefreshTestUI() end
     self:RefreshDR()
     if self.options then
@@ -949,6 +956,7 @@ function F:Refresh(triggers)
         if self.options.UpdateCombatRows and self.options:IsShown()then self.options:UpdateCombatRows() end
         if self.options.itemBuffEditor and self.options.itemBuffEditor:IsShown() then self.options:UpdateItemBuffEditor() end
     end
+    if self.addonKeybindingsPage and self.addonKeybindingsPage:IsShown() then self:UpdateAddonKeybindingsPage() end
     self:UpdateSaveButton()
     if perf then
         self:MarkPerfRefresh(perf,"finish")

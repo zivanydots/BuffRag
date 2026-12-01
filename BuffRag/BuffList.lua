@@ -16,11 +16,10 @@ function F:CreateBuffList(panel,page)
     local reorderX,columnStep=1029,self.optionCheckboxSpacing
     local lastCheckboxX=reorderX-columnStep-(32-18)/2
     local priorityX=lastCheckboxX-(hasKeep and columnStep or 0)
-    local queueX=priorityX-6*columnStep
-    local optionWidth=hasOptions and 176 or (hasEarly and 100 or 0)
-    local nameWidth=queueX-142-optionWidth
-    local earlyX=queueX-100
-    local scopeX=queueX+columnStep
+    local scopeX=priorityX-5*columnStep
+    local optionWidth=hasOptions and 216 or (hasEarly and 100 or 0)
+    local nameWidth=scopeX-136-optionWidth
+    local earlyX=scopeX-100
     local function column(label,x,y,bypassShift)
         local heading=self:AddOptionsText(page,label,x-6,y or -64,columnStep)
         heading:SetWidth(columnStep)
@@ -28,19 +27,24 @@ function F:CreateBuffList(panel,page)
         F:FlexColumn(heading,bypassShift)
         return heading
     end
-    self:AddOptionsText(page,"Enabled",22,-64,65)
-    self:AddOptionsText(page,"Buff / Ability",130,-64,nameWidth)
+    self:AddOptionsText(page,"Queue",19,-46,60):SetJustifyH("CENTER")
+    panel.buffQueueModifier=self:AddOptionsText(page,"",19,-64,60)
+    panel.buffQueueModifier:SetJustifyH("CENTER")
+    local bypassHeading=self:AddOptionsText(page,"Bypass Q",62,-46,66)
+    bypassHeading:SetJustifyH("CENTER")
+    panel.buffBypassModifier=self:AddOptionsText(page,"",62,-64,66)
+    panel.buffBypassModifier:SetJustifyH("CENTER")
+    local nameHeading=self:AddOptionsText(page,"Buff / Ability",90,-64,nameWidth+34-columnStep)
+    nameHeading:SetJustifyH("CENTER")
+    self:FlexName(nameHeading,columnStep)
+    self.flexNames[#self.flexNames].content=content
     if hasEarly then
-        local heading=self:AddOptionsText(page,"Reapply\nearly",earlyX,-46,90)
+        local heading=self:AddOptionsText(page,"Reapply early",earlyX,-64,90)
         heading:SetJustifyH("CENTER")
         self:FlexColumn(heading,columnStep)
     end
-    column("Queue",queueX,-46,columnStep)
-    panel.buffQueueModifier=column("",queueX,nil,columnStep)
     for index,label in ipairs({"Self","Party","Raid","Target","Focus"}) do column(label,scopeX+(index-1)*columnStep,nil,columnStep) end
-    local bypassHeading=column("Bypass Q",priorityX,-46)
-    panel.buffBypassModifier=column("",priorityX)
-    if hasKeep then panel.keepHeading=column("Keep\nin bag",lastCheckboxX,-46) end
+    if hasKeep then panel.keepHeading=column("Keep\nin bag",lastCheckboxX,-54) end
     local rows={}
     local search=F:CreateListSearch(page,function() panel:UpdateBuffRows();content.scroll:SetVerticalScroll(0) end)
     panel.buffSearch=search
@@ -61,9 +65,6 @@ function F:CreateBuffList(panel,page)
         background:SetColorTexture(1,.82,0,index%2==0 and .055 or 0)
         row.number=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall"); row.number:SetPoint("LEFT",6,0)
         row.number:SetText(index)
-        row.enabled=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
-        row.enabled:SetPoint("LEFT",30,0)
-        row.enabled:SetScript("OnClick",function() F:SetBuffEnabled(row.key,row.enabled:GetChecked()) end)
         if hasEarly then
             row.early=CreateFrame("DropdownButton",nil,row,"WowStyle1DropdownTemplate")
             row.early:SetPoint("LEFT",earlyX,0);row.early:SetSize(90,26)
@@ -82,9 +83,9 @@ function F:CreateBuffList(panel,page)
             end)
             row.early:SetScript("OnLeave",function() GameTooltip:Hide() end)
         end
-        row.icon=row:CreateTexture(nil,"ARTWORK"); row.icon:SetPoint("LEFT",96,0); row.icon:SetSize(26,26)
-        row.label=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); row.label:SetPoint("LEFT",130,0)
-        row.label:SetWidth(nameWidth); row.label:SetJustifyH("LEFT")
+        row.icon=row:CreateTexture(nil,"ARTWORK"); row.icon:SetPoint("LEFT",90,0); row.icon:SetSize(26,26)
+        row.label=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); row.label:SetPoint("LEFT",124,0)
+        row.label:SetWidth(nameWidth-columnStep); row.label:SetJustifyH("LEFT")
         row.configured=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
         row.configured:SetText("Configured in Bag Items tab")
         if hasOptions then
@@ -102,7 +103,7 @@ function F:CreateBuffList(panel,page)
             end)
         end
         row.queue=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
-        row.queue:SetPoint("LEFT",queueX,0)
+        row.queue:SetPoint("LEFT",30,0)
         row.queue:SetScript("OnClick",function() F:SetBuffQueue(row.key,row.queue:GetChecked()) end)
         row.queue:SetScript("OnEnter",function()
             GameTooltip:SetOwner(row.queue,"ANCHOR_RIGHT"); GameTooltip:SetText("Standard queue")
@@ -119,7 +120,7 @@ function F:CreateBuffList(panel,page)
             row.scopes[key]=check
         end
         row.priority=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
-        row.priority:SetPoint("LEFT",priorityX,0)
+        row.priority:SetPoint("LEFT",74,0)
         row.priority:SetScript("OnClick",function() F:SetBuffPriority(row.key,row.priority:GetChecked()) end)
         row.priority:SetScript("OnEnter",function()
             GameTooltip:SetOwner(row.priority,"ANCHOR_RIGHT"); GameTooltip:SetText("Bypass queue")
@@ -150,7 +151,6 @@ function F:CreateBuffList(panel,page)
             GameTooltip:Show()
         end)
         F:FlexName(row.label,columnStep);F:FlexRow(row)
-        F:FlexColumn(row.queue,columnStep);F:FlexColumn(row.priority)
         if row.early then F:FlexColumn(row.early,columnStep)end
         for _,control in pairs(row.scopes)do F:FlexColumn(control,columnStep)end
         if row.keep then F:FlexColumn(row.keep)end
@@ -161,6 +161,8 @@ function F:CreateBuffList(panel,page)
         self.buffQueueModifier:SetText("("..F.db.frameModifier:upper()..")")
         self.buffBypassModifier:SetText("("..F.db.priorityModifier:upper()..")")
         bypassHeading:SetShown(F.db.bypassEnabled);self.buffBypassModifier:SetShown(F.db.bypassEnabled)
+        local nameX=F.db.bypassEnabled and 168 or 124
+        nameHeading:ClearAllPoints();nameHeading:SetPoint("TOPLEFT",page,"TOPLEFT",nameX-34,-64)
         local query=search.query or ""
         self.buffSearching=query~=""
         local visible={}
@@ -186,7 +188,8 @@ function F:CreateBuffList(panel,page)
                 local available=F:BuffAvailable(entry)
                 local editable=available and not InCombatLockdown()
                 local enabled=F:BuffRowEnabled(key)
-                row.enabled:SetChecked(enabled); row.enabled:SetEnabled(editable)
+                row.icon:ClearAllPoints();row.icon:SetPoint("LEFT",nameX-34,0)
+                row.label:ClearAllPoints();row.label:SetPoint("LEFT",nameX,0)
                 if row.early then
                     row.early:SetShown(F:SupportsEarlyReapply(entry))
                     row.early:SetEnabled(editable)
@@ -197,7 +200,7 @@ function F:CreateBuffList(panel,page)
                 row.available=available
                 row.label:SetText(entry.label)
                 F:ResizeRowNameTooltip(row.label)
-                if entry.kind=="items" then F:CenterItemPlaceholder(row,130,row.up) end
+                if entry.kind=="items" then F:CenterItemPlaceholder(row,nameX,row.up) end
                 local poisonItem=entry.kind=="poison" and F:PoisonItem(entry)
                 row.icon:SetTexture(poisonItem and C_Item.GetItemIconByID(poisonItem) or (entry.kind=="items" and F.itemsIcon or C_Spell.GetSpellTexture(id or entry.ids[1])) or "Interface\\Icons\\INV_Misc_QuestionMark")
                 row.icon:SetDesaturated(not available)

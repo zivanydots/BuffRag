@@ -100,7 +100,7 @@ function F:OpenItemBuffEditor(id)
     local editor=self.options.itemBuffEditor
     editor.itemID=id
     local entry=self:FindCustomItem(id)
-    editor.optionPage=entry.combat and not entry.buffVisible and "combat" or "buff"
+    editor.optionPage=entry.buffVisible and "buff" or entry.combat and "combat" or "keys"
     self:PositionFloatingOptions(editor,self.options,"CENTER",0,0)
     editor:Show()
     self.options:UpdateItemBuffEditor()
@@ -109,13 +109,14 @@ function F:CreateItemBuffEditor(panel)
     local editor=self:CreateDetailOptions("BuffRagItemBuffEditor",460,285)
     local buffOptions=CreateFrame("Frame",nil,editor);buffOptions:SetAllPoints()
     local combatOptions=CreateFrame("Frame",nil,editor);combatOptions:SetAllPoints()
-    local buffTab=self:CreateOptionsTab(editor,"Buff options",210,22)
-    buffTab:SetPoint("TOPLEFT",12,-55)
+    local keyOptions=CreateFrame("Frame",nil,editor);keyOptions:SetAllPoints()
+    local buffTab=self:CreateOptionsTab(editor,"Buff options",140,22)
     buffTab:SetScript("OnClick",function()editor.optionPage="buff";panel:UpdateItemBuffEditor()end)
-    local combatTab=self:CreateOptionsTab(editor,"Combat options",210,22)
-    combatTab:SetPoint("TOPRIGHT",-12,-55)
+    local combatTab=self:CreateOptionsTab(editor,"Combat options",140,22)
     combatTab:SetScript("OnClick",function()editor.optionPage="combat";panel:UpdateItemBuffEditor()end)
-    self:AddOptionsText(editor,"Automatic uses the item's effect to choose valid targets. Change this if the item is classified incorrectly.",12,-126,436)
+    local keyTab=self:CreateOptionsTab(editor,"Keybindings",140,22)
+    keyTab:SetScript("OnClick",function()editor.optionPage="keys";panel:UpdateItemBuffEditor()end)
+    local targetHelp=self:AddOptionsText(editor,"Automatic uses the item's effect to choose valid targets. Change this if the item is classified incorrectly.",12,-126,436)
     self:AddOptionsText(buffOptions,"Buff detection",12,-164,436)
     local mode=CreateFrame("DropdownButton","BuffRagItemBuffMode",buffOptions,"WowStyle1DropdownTemplate")
     mode:SetPoint("TOPLEFT",12,-181); mode:SetSize(436,24); mode:SetDefaultText("Automatic")
@@ -153,7 +154,7 @@ function F:CreateItemBuffEditor(panel)
     local hint=self:AddOptionsText(buffOptions,"",12,-212,436)
     local categoryControls={}
     local function categoryDropdown(parent,label,field,y,choices)
-        self:AddOptionsText(parent,label,12,y,118)
+        local caption=self:AddOptionsText(parent,label,12,y,118)
         local control=CreateFrame('DropdownButton',nil,parent,'WowStyle1DropdownTemplate')
         control:SetPoint('TOPLEFT',132,y+6);control:SetSize(316,24)
         control:SetupMenu(function(_,root)
@@ -166,7 +167,7 @@ function F:CreateItemBuffEditor(panel)
                 end)
             end
         end)
-        categoryControls[#categoryControls+1]={control=control,field=field,choices=choices}
+        categoryControls[#categoryControls+1]={control=control,caption=caption,field=field,choices=choices}
     end
     categoryDropdown(editor,'Use item on','useOn',-95,{{'Automatic','auto'},{'Self','self'},{'Friendly (including self)','friendly'},{'Enemy','enemy'},{'Either','either'}})
     categoryDropdown(combatOptions,'Post-combat role','cleanupRole',-164,{{'Automatic','auto'},{'None','none'},{'Cleansing','cleansing'}})
@@ -190,16 +191,118 @@ function F:CreateItemBuffEditor(panel)
         local entry=F:FindCustomItem(editor.itemID);if not entry or InCombatLockdown()then return end
         entry.dispelReminders=reminders:GetChecked();F:Refresh()
     end)
+    local keyHelp=self:AddOptionsText(keyOptions,'Set a key for each selected target. For Party and Raid, hover a member\'s frame when pressing the key.',12,-105,420)
+    keyHelp:SetWidth(420)
+    local noTargets=self:AddOptionsText(keyOptions,'Select a target on the Bag Items row and enable Buff Mode or Combat Mode first.',12,-154,420)
+    noTargets:SetWidth(420)
+    local keyRows={}
+    local keyInput=CreateFrame('EditBox',nil,UIParent)
+    keyInput:SetSize(1,1);keyInput:SetAlpha(0);keyInput:SetAutoFocus(false);keyInput:EnableMouse(false)
+    keyInput:SetFontObject(GameFontHighlightSmall);keyInput:SetPropagateKeyboardInput(false);keyInput:Hide()
+    local function syncKeyLabel(row)
+        local entry=F:FindCustomItem(editor.itemID)
+        local binding=entry and entry.keybinds and entry.keybinds[row.scope]
+        local capturing=panel.itemKeyCapture and panel.itemKeyCapture.row==row
+        row.prompt:SetShown(capturing)
+        row.button:SetText(capturing and '' or (binding and (GetBindingText and GetBindingText(binding.key) or binding.key) or 'Set key'))
+    end
+    function panel:CancelItemKeyCapture()
+        local capture=self.itemKeyCapture
+        if not capture then return end
+        self.itemKeyCapture=nil
+        keyInput:ClearFocus();keyInput:Hide()
+        if GameTooltip:GetOwner()==capture.row.button then GameTooltip:Hide() end
+        syncKeyLabel(capture.row)
+    end
+    keyInput:SetScript('OnEditFocusLost',function() panel:CancelItemKeyCapture() end)
+    keyInput:SetScript('OnEscapePressed',function() panel:CancelItemKeyCapture() end)
+    keyInput:SetScript('OnKeyDown',function(_,pressed)
+        local capture=panel.itemKeyCapture
+        if not capture then return end
+        if pressed=='ESCAPE' or InCombatLockdown() then panel:CancelItemKeyCapture();return end
+        local key=GetConvertedKeyOrButton and GetConvertedKeyOrButton(pressed) or pressed
+        if IsKeyPressIgnoredForBinding(key) then return end
+        local chord=CreateKeyChordStringUsingMetaKeyState(key)
+        if not chord or chord=='' then return end
+        if capture.overrideChord==chord and not capture.overrideReleased then return end
+        local confirmed=capture.overrideChord==chord and capture.overrideAction or nil
+        local applied,reason,action=F:SetItemKeybind(capture.id,capture.scope,chord,confirmed)
+        if applied then panel:CancelItemKeyCapture();return end
+        capture.overrideChord,capture.overrideAction=action and chord or nil,action
+        capture.overrideKey,capture.overrideReleased=action and key or nil,false
+        F:Print(reason)
+        GameTooltip:SetOwner(capture.row.button,'ANCHOR_RIGHT')
+        GameTooltip:SetText(reason,1,1,1,true);GameTooltip:Show()
+    end)
+    keyInput:SetScript('OnKeyUp',function(_,pressed)
+        local capture=panel.itemKeyCapture
+        local key=GetConvertedKeyOrButton and GetConvertedKeyOrButton(pressed) or pressed
+        if capture and capture.overrideKey==key then capture.overrideReleased=true end
+    end)
+    for _,choice in ipairs({{'Self','self'},{'Party (mouseover)','party'},{'Raid (mouseover)','raid'},
+        {'Target','target'},{'Focus','focus'}}) do
+        local row={scope=choice[2]}
+        row.label=self:AddOptionsText(keyOptions,choice[1],12,-153,245)
+        row.label:SetWidth(245)
+        row.button=CreateFrame('Button',nil,keyOptions,'UIPanelButtonTemplate')
+        row.button:SetSize(168,23);row.button:RegisterForClicks('LeftButtonUp','RightButtonUp')
+        row.prompt=row.button:CreateFontString(nil,'OVERLAY','GameFontNormal')
+        row.prompt:SetPoint('LEFT',8,0);row.prompt:SetText('_');row.prompt:Hide()
+        row.button:SetScript('OnClick',function(button,mouse)
+            local entry=F:FindCustomItem(editor.itemID)
+            if not entry or not F:ValidateItemKeybind(entry.id,row.scope) then return end
+            panel:CancelItemKeyCapture();GameTooltip:Hide()
+            if mouse=='RightButton' then F:SetItemKeybind(entry.id,row.scope,nil)
+            else
+                if panel.CancelCombatKeyCapture then panel:CancelCombatKeyCapture() end
+                if panel.CancelBindingCapture then panel:CancelBindingCapture() end
+                panel.itemKeyCapture={row=row,id=entry.id,scope=row.scope}
+                keyInput:ClearAllPoints();keyInput:SetPoint('CENTER',button,'CENTER')
+                keyInput:SetText('');keyInput:Show();keyInput:SetFocus()
+            end
+            syncKeyLabel(row)
+        end)
+        row.button:SetScript('OnEnter',function(button)
+            local entry=F:FindCustomItem(editor.itemID)
+            local binding=entry and entry.keybinds and entry.keybinds[row.scope]
+            GameTooltip:SetOwner(button,'ANCHOR_RIGHT')
+            GameTooltip:SetText(binding and 'Right click to clear keybinding' or 'Click to set key binding')
+            GameTooltip:Show()
+        end)
+        row.button:SetScript('OnLeave',function()GameTooltip:Hide()end)
+        keyRows[#keyRows+1]=row
+    end
     function panel:UpdateItemBuffEditor()
         local entry=F:FindCustomItem(editor.itemID)
         if not entry then editor:Hide(); return end
         local name=C_Item.GetItemNameByID and C_Item.GetItemNameByID(entry.id)
         editor.detailTitle:SetText(name or ("Item #"..entry.id))
         editor.detailIcon:SetTexture(C_Item.GetItemIconByID and C_Item.GetItemIconByID(entry.id) or "Interface\\Icons\\INV_Misc_QuestionMark")
-        local page=editor.optionPage or "buff"
+        local tabs={}
+        if entry.buffVisible then tabs[#tabs+1]={button=buffTab,page='buff'} end
+        if entry.combat then tabs[#tabs+1]={button=combatTab,page='combat'} end
+        tabs[#tabs+1]={button=keyTab,page='keys'}
+        local available={}
+        for _,tab in ipairs(tabs) do available[tab.page]=true end
+        if not available[editor.optionPage] then editor.optionPage=tabs[1].page end
+        local page=editor.optionPage
+        local tabWidth=(436-6*(#tabs-1))/#tabs
+        for _,button in ipairs({buffTab,combatTab,keyTab}) do button:Hide() end
+        for index,tab in ipairs(tabs) do
+            local button=tab.button
+            button:SetSize(tabWidth,22);button:ClearAllPoints()
+            button:SetPoint('TOPLEFT',editor,'TOPLEFT',12+(index-1)*(tabWidth+6),-55)
+            button:Show()
+        end
         F:SelectOptionsTab(buffTab,page=="buff")
         F:SelectOptionsTab(combatTab,page=="combat")
-        buffOptions:SetShown(page=="buff");combatOptions:SetShown(page=="combat")
+        F:SelectOptionsTab(keyTab,page=="keys")
+        buffOptions:SetShown(page=="buff");combatOptions:SetShown(page=="combat");keyOptions:SetShown(page=="keys")
+        targetHelp:SetShown(page~='keys')
+        for _,setting in ipairs(categoryControls) do
+            local shown=page~='keys' and (setting.field=='useOn' or page=='combat')
+            setting.control:SetShown(shown);setting.caption:SetShown(shown)
+        end
         local pickBuff=page=="buff" and entry.buffMode=="spell"
         buffLabel:SetShown(pickBuff);buff:SetShown(pickBuff);buff:SetEnabled(pickBuff)
         local category=F:ItemCategory(entry)
@@ -207,7 +310,22 @@ function F:CreateItemBuffEditor(panel)
         typesLabel:SetShown(cleansing)
         reminders:SetShown(cleansing)
         for _,check in pairs(typeChecks)do check:SetShown(cleansing) end
-        editor:SetHeight(page=="combat" and (cleansing and 338 or 265) or (pickBuff and 345 or 285))
+        local visibleKeys=0
+        for _,row in ipairs(keyRows) do
+            local shown=page=='keys' and F:ItemKeyScopeAvailable(entry,row.scope)
+            row.label:SetShown(shown);row.button:SetShown(shown)
+            if shown then
+                row.label:ClearAllPoints();row.label:SetPoint('TOPLEFT',keyOptions,'TOPLEFT',12,-153-visibleKeys*30)
+                row.button:ClearAllPoints();row.button:SetPoint('TOPRIGHT',keyOptions,'TOPRIGHT',-12,-148-visibleKeys*30)
+                row.button:SetEnabled(not InCombatLockdown())
+                syncKeyLabel(row)
+                visibleKeys=visibleKeys+1
+            elseif panel.itemKeyCapture and panel.itemKeyCapture.row==row then panel:CancelItemKeyCapture() end
+        end
+        noTargets:SetShown(page=='keys' and visibleKeys==0)
+        editor:SetHeight(page=='keys' and math.max(265,200+visibleKeys*30)
+            or page=="combat" and (cleansing and 338 or 265) or (pickBuff and 345 or 285))
+        categoryHint:SetShown(page~='keys')
         categoryHint:SetPoint("TOPLEFT",12,page=="combat" and (cleansing and -299 or -226) or (pickBuff and -301 or -248))
         if page=="buff" and mode.GenerateMenu then mode:GenerateMenu() end
         if pickBuff and buff.GenerateMenu then buff:GenerateMenu() end
@@ -226,6 +344,9 @@ function F:CreateItemBuffEditor(panel)
         categoryHint:SetText('Resolved use: '..category.useOn..(page=="combat" and ('  |  Post-combat: '..category.role) or ''))
     end
     editor:SetScript("OnShow",function() F:RefreshItemBuffs() end)
-    editor.buffOptions,editor.combatOptions=buffOptions,combatOptions
+    editor:HookScript('OnHide',function() panel:CancelItemKeyCapture() end)
+    editor.buffOptions,editor.combatOptions,editor.keyOptions=buffOptions,combatOptions,keyOptions
+    editor.buffTab,editor.combatTab,editor.keyTab=buffTab,combatTab,keyTab
+    editor.keyRows=keyRows
     editor:Hide(); panel.itemBuffEditor=editor
 end

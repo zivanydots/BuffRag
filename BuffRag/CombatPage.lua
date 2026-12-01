@@ -88,7 +88,7 @@ function F:CreateCombatPage(panel,page)
     header("Enabled",20,60);header("Buff\nMode",58,64,-100)
     local spellHeading=header("Spell / Ability",nameX,335)
     local rankHeading=header("Level / Rank",0,140)
-    local modifierHeading=header("Modifier",0,105)
+    local modifierHeading=header("Frame Modifier",0,105)
     local keyHeading=header("Keybind",0,82)
     local frameTabs={}
     panel.combatScope=panel.combatScope or "self"
@@ -207,30 +207,22 @@ function F:CreateCombatPage(panel,page)
         local control=CreateFrame("DropdownButton",nil,row,"WowStyle1DropdownTemplate")
         control:SetSize(width,26);return control
     end
-    local function showOutOfCombatTooltip(control,data,checkbox)
+    local function showOutOfCombatTooltip(control,data)
         local group=data and data.group
         if not F:CombatSupportsOutOfCombat(group) then
-            if checkbox and group and group.buff then
+            if group and group.buff then
                 GameTooltip:SetOwner(control,"ANCHOR_RIGHT")
                 GameTooltip:SetText("Configure this ability's out-of-combat icon in Buff Mode.")
                 GameTooltip:Show()
             end
             return
         end
-        local modifier=data and data.group and data.modifier
-        local queue
-        if modifier and modifier==F:BypassModifier() then queue="bypass"
-        elseif modifier and modifier==F.db.frameModifier then queue="standard" end
-        if not checkbox and not queue then return end
+        local modifier=data and data.modifier
+        local queue=F:CombatBuffModeQueue(modifier)
         GameTooltip:SetOwner(control,"ANCHOR_RIGHT")
-        GameTooltip:SetText("Enable in Buff Mode.")
+        GameTooltip:SetText("Enable in Buff Mode")
         if queue then
-            GameTooltip:AddLine(modifier:upper().." runs your "..queue.." buff queue in Buff mode, so this ability's frame-click assignment is ignored.",1,1,1,true)
-            if F:CombatKeyUnit(data.scope) then
-                GameTooltip:AddLine("To cast this ability with a keybind in Buff mode, choose Icon only and assign a keybind.",1,1,1,true)
-            else
-                GameTooltip:AddLine("Click the ability's icon to cast it in Buff mode.",1,1,1,true)
-            end
+            GameTooltip:AddLine(modifier:upper().." runs the "..queue.." buff queue in Buff Mode. Choose Icon only as the Frame Modifier to enable this checkbox.",1,1,1,true)
         end
         GameTooltip:Show()
     end
@@ -245,7 +237,7 @@ function F:CreateCombatPage(panel,page)
             if row.data then F:SetCombatOutOfCombat(row.data.key,row.data.scope,row.outOfCombat:GetChecked()) end
         end)
         row.outOfCombat:SetScript("OnEnter",function()
-            showOutOfCombatTooltip(row.outOfCombat,row.data,true)
+            showOutOfCombatTooltip(row.outOfCombat,row.data)
         end)
         row.outOfCombat:SetScript("OnLeave",function()GameTooltip:Hide()end)
         local deadOnly=CreateFrame("Frame",nil,row)
@@ -313,10 +305,6 @@ function F:CreateCombatPage(panel,page)
             end
         end)
         row.modifier=dropdown(row,modifierHeading:GetWidth())
-        row.modifier:HookScript("OnEnter",function(button) showOutOfCombatTooltip(button,row.data,false) end)
-        row.modifier:HookScript("OnLeave",function(button)
-            if GameTooltip:GetOwner()==button then GameTooltip:Hide() end
-        end)
         row.modifier:SetupMenu(function(_,root)
             local data=row.data;if not data or not data.group then return end
             for _,choice in ipairs({{"SHIFT","shift"},{"CTRL","ctrl"},{"ALT","alt"},{"Icon only","icon"}})do
@@ -525,9 +513,10 @@ function F:CreateCombatPage(panel,page)
                 row.deadOnly:SetShown(group~=nil and group.deadTarget==true)
                 local supportsOutOfCombat=F:CombatSupportsOutOfCombat(group)
                 row.outOfCombat:SetShown(group~=nil and not group.itemPlaceholder and not group.deadTarget)
-                row.outOfCombat:SetChecked(supportsOutOfCombat and frame.outOfCombat==true)
-                row.outOfCombat:SetEnabled(editable==true and supportsOutOfCombat)
-                row.outOfCombat:SetAlpha(supportsOutOfCombat and 1 or .45)
+                local queueConflict=F:CombatBuffModeQueue(value.modifier)
+                row.outOfCombat:SetChecked(supportsOutOfCombat and not queueConflict and frame.outOfCombat==true)
+                row.outOfCombat:SetEnabled(editable==true and supportsOutOfCombat and not queueConflict)
+                row.outOfCombat:SetAlpha(supportsOutOfCombat and not queueConflict and 1 or .45)
                 row.rank:SetShown(group~=nil and not group.itemPlaceholder);row.rank:SetEnabled(editable==true);row.modifier:SetShown(not(group and group.itemPlaceholder));row.modifier:SetEnabled(editable==true)
                 row.rankBadge:SetShown(group~=nil and group.baseKey~=nil)
                 row.rankBadgeLabel:SetShown(group~=nil and group.baseKey~=nil)

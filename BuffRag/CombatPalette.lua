@@ -86,6 +86,7 @@ function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
                 candidate.combatOnly=true;candidate.queue=false;candidate.prioritySelected=false
                 candidate.rankBadge=group.baseKey and row.frame.showRankBadge and group.ranks[1].label:match("[Rr]ank%s*(%d+)")
                 candidate.showOutOfCombat=self:CombatSupportsOutOfCombat(group) and row.frame.outOfCombat==true
+                    and not self:CombatBuffModeQueue(row.modifier)
                 candidate.keybind=not extra and not row.modifier and row.frame.keybind or nil
                 if candidate.keybind then candidate.keybindOverride=row.frame.keybindOverride end
                 candidate.combatModifier=not extra and row.modifier or nil

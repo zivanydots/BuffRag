@@ -140,7 +140,7 @@ function F:StageBuffRagBinding(key)
     if InCombatLockdown() or not self.editingOptions then return false,"Edit bindings outside combat." end
     local action=key and GetBindingAction(key)
     if action and action~="" and action~=bindingAction then return false,"That key is already bound. Choose another key." end
-    if key and self:IsCombatKeyReserved(key) then return false,"That key is already assigned to a Combat Target ability." end
+    if key and self:IsCombatKeyReserved(key) then return false,"That key is already assigned to a Buff Rag action." end
     local old=self.bindingDraft and self.bindingDraft.keys or currentKeys()
     local keys={}
     if key then
@@ -155,6 +155,13 @@ end
 function F:SaveOptionBindings()
     local confirmed,frames=self:CollectCombatKeyOverrides()
     if not confirmed then return false,frames end
+    local itemConfirmed,itemBindings=self:CollectItemKeyOverrides()
+    if not itemConfirmed then return false,itemBindings end
+    for key,action in pairs(itemConfirmed) do
+        if confirmed[key] and confirmed[key]~=action then return false,'A Combat and item shortcut share the same key.' end
+        confirmed[key]=action
+    end
+    for _,binding in ipairs(itemBindings) do frames[#frames+1]=binding end
     local unbind,bind={},{}
     for key in pairs(confirmed) do unbind[key]=true end
     if self:BindingDirty() then
