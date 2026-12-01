@@ -60,7 +60,7 @@ function F:NormalizeItems(items)
         item.buffVisible = old.buffVisible == nil and not item.combat or old.buffVisible == true
         item.queue = not item.combat and item.queue
         item.prioritySelected = not item.combat and old.prioritySelected == true
-        item.useOn=({auto=true,self=true,friendly=true,enemy=true,either=true})[old.useOn]and old.useOn or 'auto'
+        item.useOn=({auto=true,self=true,friendly=true,enemy=true,either=true,mainhand=true,offhand=true})[old.useOn]and old.useOn or 'auto'
         item.cleanupRole=({auto='auto',none='none',healing='none',cleansing='cleansing'})[old.cleanupRole] or 'auto'
         item.cleanseTypes={}
         for _,kind in ipairs({'Magic','Curse','Disease','Poison','Bleed','Enrage'})do item.cleanseTypes[kind]=type(old.cleanseTypes)=='table'and old.cleanseTypes[kind]==true or nil end

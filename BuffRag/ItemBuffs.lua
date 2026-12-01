@@ -54,6 +54,10 @@ function F:IsCustomItemBuffActive(id,itemName,unit)
     if InCombatLockdown() then return false end                                                         
     local entry=self:FindCustomItem(id)
     if not entry or entry.buffMode=="off" then return false end
+    if entry.buffMode=="auto" then
+        if entry.useOn=="mainhand" then return self:WeaponCoatingActive(16) end
+        if entry.useOn=="offhand" then return self:WeaponCoatingActive(17) end
+    end
     local snapshot=self:GetItemBuffSnapshot(unit or "player")
     if not snapshot then return false end
     if not next(snapshot.ids) and not next(snapshot.names) then return false end
@@ -116,7 +120,7 @@ function F:CreateItemBuffEditor(panel)
     combatTab:SetScript("OnClick",function()editor.optionPage="combat";panel:UpdateItemBuffEditor()end)
     local keyTab=self:CreateOptionsTab(editor,"Keybindings",140,22)
     keyTab:SetScript("OnClick",function()editor.optionPage="keys";panel:UpdateItemBuffEditor()end)
-    local targetHelp=self:AddOptionsText(editor,"Automatic uses the item's effect to choose valid targets. Change this if the item is classified incorrectly.",12,-126,436)
+    local targetHelp=self:AddOptionsText(editor,"Automatic chooses unit targets. For weapon oils and similar items, select the weapon to coat.",12,-126,436)
     self:AddOptionsText(buffOptions,"Buff detection",12,-164,436)
     local mode=CreateFrame("DropdownButton","BuffRagItemBuffMode",buffOptions,"WowStyle1DropdownTemplate")
     mode:SetPoint("TOPLEFT",12,-181); mode:SetSize(436,24); mode:SetDefaultText("Automatic")
@@ -163,13 +167,15 @@ function F:CreateItemBuffEditor(panel)
                 local value=choice[2]
                 root:CreateRadio(choice[1],function()return (entry[field]or 'auto')==value end,function()
                     if InCombatLockdown()then return end
-                    entry[field]=value;F:Refresh()
+                    entry[field]=value
+                    if field=='useOn' and (value=='mainhand' or value=='offhand') then entry.self=true end
+                    F:Refresh()
                 end)
             end
         end)
         categoryControls[#categoryControls+1]={control=control,caption=caption,field=field,choices=choices}
     end
-    categoryDropdown(editor,'Use item on','useOn',-95,{{'Automatic','auto'},{'Self','self'},{'Friendly (including self)','friendly'},{'Enemy','enemy'},{'Either','either'}})
+    categoryDropdown(editor,'Use item on','useOn',-95,{{'Automatic','auto'},{'Self','self'},{'Friendly (including self)','friendly'},{'Enemy','enemy'},{'Either','either'},{'Main-hand weapon','mainhand'},{'Off-hand weapon','offhand'}})
     categoryDropdown(combatOptions,'Post-combat role','cleanupRole',-164,{{'Automatic','auto'},{'None','none'},{'Cleansing','cleansing'}})
     self:AddOptionsText(combatOptions,'Automatic detects cleansing items. Choose Cleansing if this item removes a debuff but was not detected.',12,-195,436)
     local typesLabel=self:AddOptionsText(combatOptions,'Cleansing types (override)',12,-222,436)
@@ -332,7 +338,8 @@ function F:CreateItemBuffEditor(panel)
         hint:SetPoint("TOPLEFT",12,pickBuff and -265 or -212)
         hint:SetText(pickBuff and "Use the item on yourself, then choose its active buff."
             or (entry.buffMode=="off" and "The icon stays available while this item is eligible."
-            or "The icon returns when the matched buff expires or is removed."))
+            or ((entry.useOn=='mainhand' or entry.useOn=='offhand') and "The icon returns when the weapon's temporary coating expires."
+            or "The icon returns when the matched buff expires or is removed.")))
         for _,setting in ipairs(categoryControls)do
             local label='Automatic'
             for _,choice in ipairs(setting.choices)do if choice[2]==entry[setting.field]then label=choice[1]end end
@@ -341,7 +348,8 @@ function F:CreateItemBuffEditor(panel)
         end
         for kind,check in pairs(typeChecks)do check:SetChecked(category.cleanse and category.cleanse[kind]);check:SetEnabled(not InCombatLockdown())end
         reminders:SetChecked(entry.dispelReminders~=false);reminders:SetEnabled(not InCombatLockdown())
-        categoryHint:SetText('Resolved use: '..category.useOn..(page=="combat" and ('  |  Post-combat: '..category.role) or ''))
+        local useLabel=category.useOn=='mainhand' and 'Main-hand weapon' or category.useOn=='offhand' and 'Off-hand weapon' or category.useOn
+        categoryHint:SetText('Resolved use: '..useLabel..(page=="combat" and ('  |  Post-combat: '..category.role) or ''))
     end
     editor:SetScript("OnShow",function() F:RefreshItemBuffs() end)
     editor:HookScript('OnHide',function() panel:CancelItemKeyCapture() end)

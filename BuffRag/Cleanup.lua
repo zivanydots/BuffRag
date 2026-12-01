@@ -57,6 +57,7 @@ function F:ItemCategory(entry)
 end
 function F:ItemTargetAllowed(category,unit,scope)
     local friendly=scope=='targetFriendly'or scope=='focusFriendly'or(scope~='target'and scope~='focus')
+    if category.useOn=='mainhand' or category.useOn=='offhand' then return scope=='self' end
     if category.useOn=='self'then return scope=='self'end
     if category.useOn=='enemy'then return not friendly end
     if category.useOn=='friendly'then return friendly end
@@ -64,6 +65,9 @@ function F:ItemTargetAllowed(category,unit,scope)
 end
 function F:ItemAction(entry,unit,scope)
     local use=self:ItemCategory(entry).useOn
+    if use=='mainhand' or use=='offhand' then
+        return {type='macro',macrotext='/use item:'..entry.id..'\n/use '..(use=='mainhand' and 16 or 17)}
+    end
     local qualifier=(scope=='target'or scope=='focus')and 'harm'or 'help'
     if use=='self'then unit='player';qualifier='help'end
     return {type='macro',macrotext='/use [@'..unit..',exists,'..qualifier..',nodead] item:'..entry.id}

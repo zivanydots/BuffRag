@@ -6,7 +6,7 @@ function F:ItemKeyScopeAvailable(entry,scope)
     if not entry or not self.db.itemsEnabled or not entry.enabled or not entry[scope]
         or not (entry.buffVisible or (entry.combat and self.db.combatClicks)) then return false end
     local use=self:ItemCategory(entry).useOn
-    if use=='self' then return scope=='self' end
+    if use=='self' or use=='mainhand' or use=='offhand' then return scope=='self' end
     if use=='enemy' then return scope=='target' or scope=='focus' end
     return true
 end
@@ -81,12 +81,16 @@ end
 function F:ItemKeyMacro(entry,scope)
     local combat=entry.combat and self.db.combatClicks
     local mode=entry.buffVisible and (combat and '' or 'nocombat,') or 'combat,'
+    local use=self:ItemCategory(entry).useOn
+    if use=='mainhand' or use=='offhand' then
+        local condition='['..mode..'@player,help,nodead]'
+        return '/use '..condition..' item:'..entry.id..'\n/use '..condition..' '..(use=='mainhand' and 16 or 17)
+    end
     local target
     if scope=='self' then target='@player,help'
     elseif scope=='party' then target='@mouseover,party,help'
     elseif scope=='raid' then target='@mouseover,raid,help'
     else
-        local use=self:ItemCategory(entry).useOn
         target='@'..scope..','..(use=='enemy' and 'harm' or use=='friendly' and 'help' or 'exists')
     end
     return '/use ['..mode..target..',nodead] item:'..entry.id

@@ -47,18 +47,51 @@ function F:BagItemReady(id)
                                                                             
     return duration==0 or start==0 or start+duration<=GetTime()
 end
+function F:WeaponCoatingSlotAvailable(slot)
+    local weapon=GetInventoryItemID and GetInventoryItemID("player",slot)
+    if not weapon or (issecretvalue and issecretvalue(weapon)) then return false end
+    if C_Item.GetItemInfoInstant then
+        local _,_,_,location=C_Item.GetItemInfoInstant(weapon)
+        if location=="INVTYPE_SHIELD" or location=="INVTYPE_HOLDABLE" then return false end
+    end
+    return true
+end
+function F:WeaponCoatingActive(slot)
+    local types=Enum and Enum.ItemEnchantType
+    local slots=Enum and Enum.WeaponSlot
+    if C_Item.GetWeaponEnchantInfo and types and types.Temporary~=nil and slots then
+        local weaponSlot=slot==17 and slots.OffHand or slots.MainHand
+        if weaponSlot==nil then return true end
+        local list=C_Item.GetWeaponEnchantInfo(weaponSlot)
+        if (issecretvalue and issecretvalue(list)) or type(list)~="table" then return true end
+        for _,enchant in ipairs(list) do
+            if (issecretvalue and issecretvalue(enchant)) then return true end
+            if enchant.hasEnchant and enchant.enchantType==types.Temporary then return true end
+        end
+        return false
+    end
+    if GetWeaponEnchantInfo then
+        local main,_,_,_,off=GetWeaponEnchantInfo()
+        local active=slot==17 and off or main
+        return (issecretvalue and issecretvalue(active)) or not not active
+    end
+    return false
+end
 function F:CustomItemData(id,unit)
     local name=C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
     self.itemRequests=self.itemRequests or {}
     if not name and not self.itemRequests[id] and C_Item.RequestLoadItemDataByID then
         self.itemRequests[id]="pending"; C_Item.RequestLoadItemDataByID(id)
     end
-    local usable=not self:IsCustomItemEquipment(id)
+    local entry=self:FindCustomItem(id)
+    local slot=entry and (entry.useOn=="mainhand" and 16 or entry.useOn=="offhand" and 17)
+    local weaponReady=not slot or self:WeaponCoatingSlotAvailable(slot)
+    local usable=not self:IsCustomItemEquipment(id) and weaponReady
     local count=self:CustomItemCount(id)
     local buffActive=usable and self:IsCustomItemBuffActive(id,name,unit or "player") or false
     local ready=usable and not buffActive and count>0 and self:BagItemReady(id)
-    local status=buffActive and "Buff active" or (not usable and "Equipment unsupported" or (not name and (self.itemRequests[id]=="failed" and "Unknown item" or "Loading...")
-        or (count==0 and "Not carried" or (ready and "Ready" or "Cooldown"))))
+    local status=buffActive and (slot and "Weapon coated" or "Buff active") or (not weaponReady and "No weapon" or (not usable and "Equipment unsupported" or (not name and (self.itemRequests[id]=="failed" and "Unknown item" or "Loading...")
+        or (count==0 and "Not carried" or (ready and "Ready" or "Cooldown")))))
     return {name=name or ("Item #"..id),count=count,ready=ready,usable=usable,status=status,buffActive=buffActive}
 end
 function F:AddCustomItem(input)
@@ -335,15 +368,18 @@ function F:CreateItemsPage(panel,page)
                 local data=match.data
                 local queuesEnabled=not entry.combat and not InCombatLockdown()
                 local queueAlpha=queuesEnabled and 1 or .35
-                row.enabled:SetChecked(entry.enabled); row.queue:SetChecked(not entry.combat and entry.queue); row.party:SetChecked(entry.party==true); row.self:SetChecked(entry.self~=false); row.raid:SetChecked(entry.raid==true)
+                local weapon=entry.useOn=="mainhand" or entry.useOn=="offhand"
+                row.enabled:SetChecked(entry.enabled); row.queue:SetChecked(not entry.combat and entry.queue)
+                row.party:SetChecked(not weapon and entry.party==true); row.self:SetChecked(entry.self~=false); row.raid:SetChecked(not weapon and entry.raid==true)
+                for _,scope in ipairs({"party","raid","target","focus"}) do row[scope]:SetEnabled(not weapon and not InCombatLockdown()) end
                 row.queue:SetEnabled(queuesEnabled)
                 row.queue:SetAlpha(queueAlpha); row.priority:SetAlpha(queueAlpha)
                 row.priority:SetChecked(not entry.combat and entry.prioritySelected==true); row.priority:SetEnabled(queuesEnabled)
                 row.priority:SetShown(F.db.bypassEnabled)
                 row.buffVisible:SetChecked(entry.buffVisible==true);row.buffVisible:SetEnabled(not InCombatLockdown())
                 row.combat:SetShown(F.db.combatClicks); row.combat:SetChecked(entry.combat==true); row.combat:SetEnabled(not InCombatLockdown())
-                row.focus:SetChecked(entry.focus==true);row.focus:SetEnabled(not InCombatLockdown())
-                row.target:SetChecked(entry.target==true); row.target:SetEnabled(not InCombatLockdown())
+                row.focus:SetChecked(not weapon and entry.focus==true)
+                row.target:SetChecked(not weapon and entry.target==true)
                 row.name:SetText(data.name); row.status:SetText(data.status..(data.count>0 and (" ("..data.count..")") or ""))
                 F:ResizeRowNameTooltip(row.name)
                 row.icon:SetTexture(C_Item.GetItemIconByID and C_Item.GetItemIconByID(entry.id) or "Interface\\Icons\\INV_Misc_QuestionMark")
