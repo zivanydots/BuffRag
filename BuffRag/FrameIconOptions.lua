@@ -78,8 +78,9 @@ function F:CreateFrameIconOptions(panel)
         end)
         return checkbox
     end
+    local targetTimer=drDisplayOption("BuffRagDRTargetFrame","drTargetFrame","Show DR on Target frame",12)
+    local focusTimer=drDisplayOption("BuffRagDRFocusFrame","drFocusFrame","Show DR on Focus frame",12)
     local nameplates=drDisplayOption("BuffRagDRNameplates","drNameplates","Show DR above enemy nameplates",12)
-    local frameTimers=drDisplayOption("BuffRagDRFrameTimers","drFrameTimers","Show DR on Target and Focus frames",239)
     for index,choice in ipairs({{"Standard","party"},{"Raid Style","raidParty"}}) do
         local tab=self:CreateOptionsTab(window,choice[1],88,20)
         tab:SetPoint("TOPLEFT",106+(index-1)*90,-69)
@@ -326,11 +327,15 @@ function F:CreateFrameIconOptions(panel)
         local showNameplates=kind=="drNameplate"
         local hasSubtabs=showParty or showRaid or dr
         controls:SetPoint("TOPLEFT",12,hasSubtabs and -103 or -78)
-        controls:SetShown(not dr or (showNameplates and F.db.drNameplates) or (not showNameplates and F.db.drFrameTimers))
-        nameplates:SetShown(dr)
+        controls:SetShown(not dr or (showNameplates and F.db.drNameplates)
+            or (kind=="drTarget" and F.db.drTargetFrame)
+            or (kind=="drFocus" and F.db.drFocusFrame))
+        targetTimer:SetShown(kind=="drTarget" and dr)
+        targetTimer:SetChecked(F.db.drTargetFrame)
+        focusTimer:SetShown(kind=="drFocus" and dr)
+        focusTimer:SetChecked(F.db.drFocusFrame)
+        nameplates:SetShown(showNameplates and dr)
         nameplates:SetChecked(F.db.drNameplates)
-        frameTimers:SetShown(dr)
-        frameTimers:SetChecked(F.db.drFrameTimers)
         self:SetHeight(dr and (verticalAnchor and 465 or 425) or (hasSubtabs and 518 or 488))
         legend:SetPoint("TOPLEFT",12,dr and (verticalAnchor and -390 or -350) or (hasSubtabs and -454 or -424))
         controls:SetHeight(dr and (verticalAnchor and 270 or 220) or 340)
@@ -401,7 +406,8 @@ function F:CreateFrameIconOptions(panel)
     window.raidSizeTabs=raidSizeTabs
     window.linked=linked
     window.nameplates=nameplates
-    window.frameTimers=frameTimers
+    window.targetTimer=targetTimer
+    window.focusTimer=focusTimer
     window.anchor=anchorMenu
     window.grow=growMenu
     window.wrap=wrap

@@ -103,7 +103,7 @@ Click **Save** to keep your placement. **Reset** restores the icon settings from
 
 Enable **DR tracking** in **Global Settings → DR** to track reset timers for supported crowd control on hostile targets. A `~` marks an estimated reset time. **Estimate from unconfirmed casts** is available for supported targeted spells such as Fear, Sap and Polymorph. Readable effects from you or your pet can refine the countdown. Area effects such as Psychic Scream need a readable aura before Buff Rag can estimate their timer. Matched immune casts leave the existing countdown running. Use `/brag debug dr` to see the abilities supported for your class.
 
-Open **Configure Frame Icons → DR** to choose **Show DR above enemy nameplates**, **Show DR on Target and Focus frames**, or both. The Target, Focus, and Nameplates tabs each have their own icon size and placement. The DR tab uses a compact layout without icon wrapping controls. Green icons show each enabled display in the preview. Use **DR icon opacity** in Global Settings to adjust the live icons.
+Open **Configure Frame Icons → DR** to enable Target, Focus and enemy Nameplate DR displays separately. Each tab has its own visibility checkbox, icon size and placement. The DR tab uses a compact layout without icon wrapping controls. Green icons show each enabled display in the preview. Use **DR icon opacity** in Global Settings to adjust the live icons.
 
 ## Get help
 

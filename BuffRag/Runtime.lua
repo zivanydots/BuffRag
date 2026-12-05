@@ -79,6 +79,11 @@ function F:NormalizeItems(items)
 end
 function F:UpgradeSettings(settings)
     if type(settings)~="table" then settings={} end
+    if settings.drFrameTimers~=nil then
+        if settings.drTargetFrame==nil then settings.drTargetFrame=settings.drFrameTimers end
+        if settings.drFocusFrame==nil then settings.drFocusFrame=settings.drFrameTimers end
+        settings.drFrameTimers=nil
+    end
     if settings.linkIconSizes==nil then
         local previousSize=settings.selfSize or settings.size or self.defaults.selfSize
         for _,key in ipairs({"size","raidPartySize","targetSize","focusSize"}) do

@@ -19,7 +19,7 @@ local iconKeys={'linkIconSizes','linkRaidIconSize','size','offset','iconVertical
     'raidPartySize','raidPartyOffset','raidPartyIconVertical','raidSize','raidOffset','raidIconVertical',
     'targetSize','targetOffset','targetIconVertical','focusSize','focusOffset','focusIconVertical',
     'drTargetSize','drTargetOffset','drTargetVertical','drFocusSize','drFocusOffset','drFocusVertical',
-    'drNameplates','drFrameTimers','drNameplateSize','drNameplateOffset','drNameplateVertical'}
+    'drNameplates','drTargetFrame','drFocusFrame','drNameplateSize','drNameplateOffset','drNameplateVertical'}
 local frameIconKeys={placementKeys,iconKeys}
 function F:CopyFrameIconOptions(source,destination)
     for _,keys in ipairs(frameIconKeys) do

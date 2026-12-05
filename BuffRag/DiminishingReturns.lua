@@ -385,7 +385,8 @@ function F:RefreshDR()
     end
     for _,unit in ipairs(units) do
         local frame=unit=="target" and TargetFrame or (unit=="focus" and FocusFrame)
-        rows[unit]=render(rows[unit],frame,not self.testUI and self.db.drFrameTimers and records[enemyGUID(unit,true)],now,self.drLayoutKinds[unit])
+        local show=self.db[unit=="target" and "drTargetFrame" or "drFocusFrame"]
+        rows[unit]=render(rows[unit],frame,not self.testUI and show and records[enemyGUID(unit,true)],now,self.drLayoutKinds[unit])
     end
     refreshNameplates(now)
 end

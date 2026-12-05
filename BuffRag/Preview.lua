@@ -524,7 +524,9 @@ function F:RefreshTestUI(excludedNameplate)
     end
     local selectedGroup=selected=="party" or selected=="raidParty" or selected=="raid"
     local function visit(frame,kind)
-        if drPreview and (not self.db.drFrameTimers or not F.drLayoutKinds[kind]) then return end
+        if drPreview and (not F.drLayoutKinds[kind]
+            or (kind=="target" and not self.db.drTargetFrame)
+            or (kind=="focus" and not self.db.drFocusFrame)) then return end
         if not frame or frame:IsForbidden() or not frame:IsVisible() or drawn[frame] then return end
         local unit = (kind=="target" or kind=="focus") and kind
             or (kind=="self" and "player") or frame.unit or frame:GetAttribute("unit")
