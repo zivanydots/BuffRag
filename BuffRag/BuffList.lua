@@ -78,7 +78,10 @@ function F:CreateBuffList(panel,page)
             end)
             row.early:SetScript("OnEnter",function()
                 GameTooltip:SetOwner(row.early,"ANCHOR_RIGHT");GameTooltip:SetText("Reapply before expiry")
-                GameTooltip:AddLine("Choose how many minutes before this buff expires its icon returns in Buff Mode. The icon can then be clicked or used by its queue. Off waits until the buff is missing.",.8,.8,.8,true)
+                local stone=F.spells[row.key] and F.spells[row.key].kind=="stoneWeapon"
+                GameTooltip:AddLine(stone
+                    and "Choose how many minutes before the weapon effect expires its icon returns in Buff Mode. Use a carried stone or create one if needed. Off waits until the effect is missing."
+                    or "Choose how many minutes before this buff expires its icon returns in Buff Mode. The icon can then be clicked or used by its queue. Off waits until the buff is missing.",.8,.8,.8,true)
                 GameTooltip:Show()
             end)
             row.early:SetScript("OnLeave",function() GameTooltip:Hide() end)

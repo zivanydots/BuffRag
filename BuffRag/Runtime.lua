@@ -203,7 +203,7 @@ function F:SetBuffQueue(key,enabled)
     self:Refresh()
 end
 function F:SupportsEarlyReapply(entry)
-    return entry and entry.kind==nil and not entry.manual and not entry.created
+    return entry and (entry.kind=="stoneWeapon" or (entry.kind==nil and not entry.manual and not entry.created))
 end
 function F:SetBuffReapplyEarly(key,minutes)
     local entry=self.spells[key]
@@ -425,8 +425,19 @@ function F:SpellReady(id)
     end
     return true,false
 end
-function F:WeaponImbued(inventorySlot)
+function F:WeaponImbued(inventorySlot,earlyMinutes)
     inventorySlot=inventorySlot or 16
+    earlyMinutes=earlyMinutes or 0
+    local function active(timeLeft)
+        if not public(timeLeft) or type(timeLeft)~="number" then return true end
+        if timeLeft<=0 then return false end
+        if earlyMinutes>0 then
+            if timeLeft<=earlyMinutes*60000 then return false end
+            local due=math.ceil(GetTime()+(timeLeft-earlyMinutes*60000)/1000)
+            if self.earlyBuffNextAt==nil or due<self.earlyBuffNextAt then self.earlyBuffNextAt=due end
+        end
+        return true
+    end
                                                                            
                                                             
     local types=Enum and Enum.ItemEnchantType
@@ -439,16 +450,16 @@ function F:WeaponImbued(inventorySlot)
         for _,enchant in ipairs(list) do
             if not public(enchant) or not public(enchant.hasEnchant) or not public(enchant.enchantType) then return true end
             if enchant.hasEnchant and enchant.enchantType==types.Imbue then
-                if not public(enchant.timeLeft) or enchant.timeLeft==nil or enchant.timeLeft>0 then return true end
+                if active(enchant.timeLeft) then return true end
             end
         end
         return false
     end
     if not GetWeaponEnchantInfo then return true end
-    local main,_,_,_,off=GetWeaponEnchantInfo()
-    local enchanted=main
-    if inventorySlot==17 then enchanted=off end
-    return not public(enchanted) or enchanted
+    local main,mainTime,_,_,off,offTime=GetWeaponEnchantInfo()
+    local enchanted,timeLeft=main,mainTime
+    if inventorySlot==17 then enchanted,timeLeft=off,offTime end
+    return not public(enchanted) or (enchanted and active(timeLeft)) or false
 end
 function F:CreatedItemCandidate(entry,keepOnly,prepare,chosenRank)
     local name,id
@@ -492,7 +503,8 @@ function F:BuffCandidate(entry,unit,prepare,chosenRank)
         if not prepare and (not public(have) or have) then return end                                    
     elseif kind=="weapon" or kind=="stoneWeapon" then
         if not GetInventoryItemID("player",16) then return end
-        if not prepare and self:WeaponImbued() then return end                                    
+        local early=kind=="stoneWeapon" and self.db.reapplyEarly[entry.key] or 0
+        if not prepare and self:WeaponImbued(16,early) then return end
         if kind=="stoneWeapon" then
             local item=self:CarriedStone(entry.key)
             if item then result.itemID,result.weaponItem=item,item; result.spellID=nil; result.ready=self:ItemReady(item)
