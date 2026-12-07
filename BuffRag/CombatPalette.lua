@@ -1,6 +1,76 @@
 local _,F=...
 local beast,dragonkin,demon,elemental,undead,humanoid,critter=1,2,3,4,6,7,8
 local creatureTargets={}
+local LUFFA_ID=19141
+local function trinkConfigured(settings,id,slot)
+    if type(settings)~='table' or settings.enabled==false then return false end
+    if type(settings.defaults)=='table' and settings.defaults[slot]==id then return true end
+    if type(settings.items)~='table' then return false end
+    for _,entry in ipairs(settings.items)do
+        if type(entry)=='table' and entry.id==id and entry.enabled~=false then return true end
+    end
+    return false
+end
+local function legacyLuffaCapability()
+    local cleanse={Bleed=true}
+    local swimming=C_Unit and C_Unit.IsSwimming and C_Unit.IsSwimming('player')
+    local submerged=C_Unit and C_Unit.IsSubmerged and C_Unit.IsSubmerged('player')
+    if issecretvalue then
+        if issecretvalue(swimming) then swimming=nil end
+        if issecretvalue(submerged) then submerged=nil end
+    end
+    if swimming==true or submerged==true then cleanse.Poison,cleanse.Disease=true,true end
+    return {cleanse=cleanse,label='Luffa'}
+end
+function F:TrinkLuffaSlot()
+    local settings=TrinkDB
+    if not GetInventoryItemID then return end
+    for _,slot in ipairs({13,14})do
+        local item=GetInventoryItemID('player',slot)
+        if not (issecretvalue and issecretvalue(item)) and item==LUFFA_ID
+            and trinkConfigured(settings,item,slot) then return slot end
+    end
+end
+function F:TrinkCleanseCandidates(unit,scope)
+    local result={}
+    if scope~='self' or not GetInventoryItemID then return result end
+    for _,slot in ipairs({13,14})do
+        local item=GetInventoryItemID('player',slot)
+        if not (issecretvalue and issecretvalue(item)) and type(item)=='number'
+            and trinkConfigured(TrinkDB,item,slot) then
+            local capability
+            local api=_G.TrinkCleanse
+            local hasAPI=type(api)=='table' and type(api.Get)=='function'
+            if hasAPI then
+                local ok,value=pcall(api.Get,item)
+                if ok and type(value)=='table' then capability=value end
+            end
+                                                                           
+                                                          
+            if not hasAPI and item==LUFFA_ID then capability=legacyLuffaCapability() end
+            local cleanse=type(capability)=='table' and type(capability.cleanse)=='table'
+                and next(capability.cleanse) and capability.cleanse or nil
+            local control=type(capability)=='table' and capability.control==true
+            if cleanse or control then
+                local name=C_Item.GetItemNameByID and C_Item.GetItemNameByID(item)
+                    or capability.label or ('Trinket '..item)
+                result[#result+1]={key=item==LUFFA_ID and slot==14 and 'trink:luffa'
+                        or ('trink:'..item..':'..slot),name=name,itemID=item,unit=unit,profile=scope,
+                    combatOnly=true,combatPosition=3.5+(slot-13)*.01,
+                    trinkCleanse=true,trinkLuffa=item==LUFFA_ID,trinkControl=control,
+                    showOutOfCombat=control,effects=cleanse and {cleanse=cleanse} or {},
+                    dispelReminders=cleanse~=nil,targetRule='friendly',
+                    action={type='macro',macrotext='/use '..slot}}
+            end
+        end
+    end
+    return result
+end
+function F:TrinkLuffaCandidate(unit,scope)
+    for _,candidate in ipairs(self:TrinkCleanseCandidates(unit,scope))do
+        if candidate.itemID==LUFFA_ID then return candidate end
+    end
+end
 local function creatureRule(types,ids)
     local allowed={}
     for _,kind in ipairs(types) do allowed[kind]=true end
@@ -56,8 +126,12 @@ function F:EndFrameCombatCast(frame,mouse,down)
 end
 function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
     local result={}
-    if not self.db.combatClicks and not preview then return result end
     local scope=profile or self:CombatScopeFor(unit,context)
+    local trinkets=self:TrinkCleanseCandidates(unit,scope)
+    if not self.db.combatClicks and not preview then
+        for _,candidate in ipairs(trinkets)do result[#result+1]=candidate end
+        return result
+    end
     local rows=rowCache and rowCache[scope]
     if not rows then
         rows=self:CombatRowsForScope(scope)
@@ -126,6 +200,7 @@ function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
             end
         end
     end
+    for _,candidate in ipairs(trinkets)do result[#result+1]=candidate end
     table.sort(result,function(a,b)return a.combatPosition<b.combatPosition end)
     return result
 end

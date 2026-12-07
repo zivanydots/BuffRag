@@ -22,24 +22,28 @@ function F:CreateBuffList(panel,page)
     local earlyX=scopeX-100
     local function column(label,x,y,bypassShift)
         local heading=self:AddOptionsText(page,label,x-6,y or -64,columnStep)
+        self:StyleOptionsTableHeading(heading)
         heading:SetWidth(columnStep)
         heading:SetJustifyH("CENTER")
         F:FlexColumn(heading,bypassShift)
         return heading
     end
-    self:AddOptionsText(page,"Queue",19,-46,60):SetJustifyH("CENTER")
+    self:StyleOptionsTableHeading(self:AddOptionsText(page,"Queue",19,-46,60)):SetJustifyH("CENTER")
     panel.buffQueueModifier=self:AddOptionsText(page,"",19,-64,60)
     panel.buffQueueModifier:SetJustifyH("CENTER")
     local bypassHeading=self:AddOptionsText(page,"Bypass Q",62,-46,66)
+    self:StyleOptionsTableHeading(bypassHeading)
     bypassHeading:SetJustifyH("CENTER")
     panel.buffBypassModifier=self:AddOptionsText(page,"",62,-64,66)
     panel.buffBypassModifier:SetJustifyH("CENTER")
     local nameHeading=self:AddOptionsText(page,"Buff / Ability",90,-64,nameWidth+34-columnStep)
+    self:StyleOptionsTableHeading(nameHeading)
     nameHeading:SetJustifyH("CENTER")
     self:FlexName(nameHeading,columnStep)
     self.flexNames[#self.flexNames].content=content
     if hasEarly then
         local heading=self:AddOptionsText(page,"Reapply early",earlyX,-64,90)
+        self:StyleOptionsTableHeading(heading)
         heading:SetJustifyH("CENTER")
         self:FlexColumn(heading,columnStep)
     end
@@ -61,8 +65,7 @@ function F:CreateBuffList(panel,page)
         row.listContent=content
         row:SetPoint("TOPLEFT",0,-(index-1)*38); row:SetSize(970,36)
         row:EnableMouse(true); row:RegisterForDrag("LeftButton")
-        local background=row:CreateTexture(nil,"BACKGROUND"); background:SetAllPoints()
-        background:SetColorTexture(1,.82,0,index%2==0 and .055 or 0)
+        F:StyleOptionsTableRow(row,index)
         row.number=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall"); row.number:SetPoint("LEFT",6,0)
         row.number:SetText(index)
         if hasEarly then

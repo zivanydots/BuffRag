@@ -60,6 +60,8 @@ Click **Enable Combat Mode** in the overview or under **Global Settings → Comb
 
 Combat Mode also works in duels. An attackable duel opponent uses the Enemy profile for Target and Focus.
 
+If the separate Trink addon is enabled, an equipped on-use trinket with a supported self cleanse or control break gets a manual icon beside your self frame. Trink must have the trinket in an enabled rule or a saved default. Buff Rag prepares the icon before combat, even when its Combat Mode is off. Typed cleanses appear after combat when a matching debuff remains; control breakers stay available as manual buttons. Luffa cleanses Bleed anywhere, plus Poison and Disease while swimming or submerged. Neither addon activates a trinket automatically.
+
 ![Combat Mode overview with casting, bag item, preview and dispel examples](BuffRag%20v0.2.35%20Screenshots/combat-mode-disabled-overview.png)
 
 - Use **Copy from...** to copy settings and order for abilities shared with another profile. Friendly profiles copy from each other, and Enemy Target and Enemy Focus copy from each other. Keybinds stay with their original frame.

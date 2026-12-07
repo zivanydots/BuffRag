@@ -1,6 +1,6 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.57"
+F.version = "0.2.59"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
@@ -463,21 +463,17 @@ function F:Attach(frame, kind)
     modifierClick:SetAttribute("useOnKeyDown", false)
     modifierClick:SetAttribute("checkselfcast", false)
     modifierClick:SetAttribute("checkfocuscast", false)
-    modifierClick:SetAttribute("type1", "click")
-    modifierClick:SetAttribute("clickbutton1", click)
-    modifierClick:SetAttribute("_onstate-combat", [[
-        self:SetAttribute("type1", newstate == "combat" and "click" or "")
-        for i = 1, 3 do
-            local modifier = i == 1 and "shift" or (i == 2 and "ctrl" or "alt")
-            for j = 1, 4 do
-                local key = j == 1 and "type1" or (j == 2 and "spell1" or (j == 3 and "item1" or "macrotext1"))
-                self:SetAttribute(modifier .. "-" .. key, nil)
-            end
-        end
-    ]])
+    modifierClick:SetAttribute("type1", "")
+                                                                           
+                                                                         
+                             
+    modifierClick:SetAttribute("_onstate-combat", click:GetAttribute("_onstate-combat"))
+    modifierClick:SetAttribute("_onstate-relation", click:GetAttribute("_onstate-relation"))
     modifierClick:SetScript("PreClick",function(button,mouse,down)
         F:PrepareBuffQueueClick(button,frame,mouse,down)
+        F:BeginFrameCombatCast(button,mouse,down)
     end)
+    modifierClick:SetScript("PostClick",function(button,mouse,down)F:EndFrameCombatCast(button,mouse,down)end)
     modifierClick:Hide()
     self.overlays[frame] = { indicators = indicators, click = click, modifierClick = modifierClick, compact = compact, frameKind=kind or "party" }
 end
@@ -568,6 +564,7 @@ events:SetScript("OnEvent", function(_, event, name, success, spellID)
         F:CreateOptions()
         F:CreateLauncher()
         F:Print("v" .. F.version .. " loaded. /brag for settings and frame-click modifiers.")
+        F:StartVersionCheck()
         C_Timer.After(0,function() F:CheckAddonConflicts() end)
     end
     if event=="PLAYER_LOGIN" or event=="PLAYER_ENTERING_WORLD" then

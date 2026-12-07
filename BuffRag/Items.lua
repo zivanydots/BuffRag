@@ -189,13 +189,14 @@ function F:CreateItemsPage(panel,page)
     local queueX=combatX-7*columnStep
     local statusX=queueX-76
     local nameWidth=statusX-178
-    text("Enabled",22,-64,65)
-    local buffHeading=text("Buff\nMode",58,-54,64);buffHeading:SetJustifyH("CENTER")
+    F:StyleOptionsTableHeading(text("Enabled",22,-64,65))
+    local buffHeading=F:StyleOptionsTableHeading(text("Buff\nMode",58,-54,64));buffHeading:SetJustifyH("CENTER")
     local itemHeading=text("Item",134,-64,nameWidth+34)
+    F:StyleOptionsTableHeading(itemHeading)
     itemHeading:SetJustifyH("CENTER")
     F:FlexName(itemHeading,columnStep,columnStep)
     F.flexNames[#F.flexNames].content=content
-    F:FlexColumn(text("Status",statusX,-64,65),columnStep,columnStep)
+    F:FlexColumn(F:StyleOptionsTableHeading(text("Status",statusX,-64,65)),columnStep,columnStep)
     local combatHeading,bypassHeading
     for index,label in ipairs({"Queue","Self","Party","Raid","Target","Focus","Bypass Q","Combat\nMode"}) do
         local queue=label=="Queue" or label=="Bypass Q"
@@ -203,6 +204,7 @@ function F:CreateItemsPage(panel,page)
         local bypassShift=index<=6 and columnStep or 0
         local combatShift=index<=7 and columnStep or 0
         local heading=text(label,x,queue and -46 or index==8 and -54 or -64,columnStep)
+        F:StyleOptionsTableHeading(heading)
         heading:SetWidth(columnStep)
         heading:SetJustifyH("CENTER");F:FlexColumn(heading,bypassShift,combatShift)
         if queue then
@@ -235,8 +237,7 @@ function F:CreateItemsPage(panel,page)
         local i=index
         local row=CreateFrame("Frame",nil,content); row:SetPoint("TOPLEFT",0,-(i-1)*36); row:SetSize(970,34)
         row.listContent=content
-        local background=row:CreateTexture(nil,"BACKGROUND");background:SetAllPoints()
-        background:SetColorTexture(1,.82,0,i%2==0 and .055 or 0)
+        F:StyleOptionsTableRow(row,i)
         row.number=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
         row.number:SetPoint("LEFT",6,0); row.number:SetWidth(22); row.number:SetJustifyH("LEFT")
         row.enabled=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate"); row.enabled:SetPoint("LEFT",30,0)

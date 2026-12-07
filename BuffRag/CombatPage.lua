@@ -82,7 +82,8 @@ function F:CreateCombatPage(panel,page)
     local tableChrome=CreateFrame("Frame",nil,chrome)
     tableChrome:SetPoint("TOPLEFT",0,0);tableChrome:SetPoint("BOTTOMRIGHT",0,0)
     local function header(label,x,width,y)
-        local text=F:AddOptionsText(tableChrome,label,x,y or -106,width);text:SetJustifyH("CENTER");return text
+        local text=F:StyleOptionsTableHeading(F:AddOptionsText(tableChrome,label,x,y or -106,width))
+        text:SetJustifyH("CENTER");return text
     end
     local nameX=162
     header("Enabled",20,60);header("Buff\nMode",58,64,-100)
@@ -145,11 +146,17 @@ function F:CreateCombatPage(panel,page)
     local frameRule=F:AddOptionsDivider(tableChrome,0,-92,1090)
     local keepHeading=header("Keep in bag",0,76)
     local pinned=CreateFrame('Frame',nil,tableChrome);pinned:SetPoint('TOPLEFT',0,-132);pinned:SetSize(1090,114)
-    local pinnedRule=F:AddOptionsDivider(tableChrome,0,-248,1090)
+    local pinnedRule=tableChrome:CreateTexture(nil,"OVERLAY")
+    pinnedRule:SetPoint("TOPLEFT",0,-248)
+    pinnedRule:SetSize(1090,3)
+    pinnedRule:SetColorTexture(1,.82,0,.72)
     panel.combatPinnedRule=pinnedRule
     panel.combatTableChrome=tableChrome
     local content=self:CreateTableBody(page,252,8,true)
     local scroll=content.scroll
+    scroll.tableBacking:ClearAllPoints()
+    scroll.tableBacking:SetPoint("TOPLEFT",pinned,"TOPLEFT",-4,4)
+    scroll.tableBacking:SetPoint("BOTTOMRIGHT",scroll,"BOTTOMRIGHT",4,-4)
     scroll.scrollBarHideable=true
     panel.combatSearch=self:CreateListSearch(chrome,function()
         panel:UpdateCombatRows()
@@ -228,7 +235,7 @@ function F:CreateCombatPage(panel,page)
     end
     local function createRow(index)
         local row=CreateFrame("Frame",nil,index<=3 and pinned or content);row:SetPoint("TOPLEFT",0,-(index<=3 and index-1 or index-4)*38);row:SetSize(1090,36)
-        local background=row:CreateTexture(nil,"BACKGROUND");background:SetAllPoints();background:SetColorTexture(1,.82,0,index%2==0 and .055 or 0)
+        F:StyleOptionsTableRow(row,index)
         row.number=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall");row.number:SetPoint("LEFT",6,0)
         row.enabled=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");row.enabled:SetPoint("LEFT",30,0)
         row.outOfCombat=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");row.outOfCombat:SetPoint("LEFT",30+F.optionCheckboxSpacing,0)
@@ -468,6 +475,7 @@ function F:CreateCombatPage(panel,page)
         summary:SetShown(enabled)
         overview:SetShown(not enabled)
         overviewScroll:SetShown(not enabled)
+        overviewScroll.tableBacking:SetShown(not enabled)
         local profiles=self.combatFrameScope=='target'or self.combatFrameScope=='focus'
         local showKeys=F:CombatKeyUnit(self.combatScope)~=nil
         keyHeading:SetShown(showKeys)
@@ -475,6 +483,7 @@ function F:CreateCombatPage(panel,page)
         tableChrome:SetPoint('TOPLEFT',chrome,'TOPLEFT',0,-extra)
         content.scroll:SetPoint('TOPLEFT',page,'TOPLEFT',0,-252-extra)
         chrome:SetShown(enabled);content.scroll:SetShown(enabled)
+        scroll.tableBacking:SetShown(enabled)
         for _,tab in ipairs(frameTabs)do
             local selected=tab.scope==self.combatFrameScope
             tab:SetShown(enabled);F:SelectOptionsTab(tab,selected)

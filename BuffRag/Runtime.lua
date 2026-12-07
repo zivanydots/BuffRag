@@ -739,7 +739,8 @@ function F:Refresh(triggers)
                                                                         
         local combatValid=self.db.enabled and public(unit) and unit and UnitExists(unit)
             and UnitIsConnected(unit) and (self:IsSelf(unit)or UnitIsFriend("player",unit))
-        if self.db.enabled and self.db.combatClicks and public(unit) and unit
+        if self.db.enabled and (self.db.combatClicks or (overlay.frameKind=='self'
+            and #self:TrinkCleanseCandidates(unit,'self')>0)) and public(unit) and unit
             and (combatValid or (overlay.frameKind=="target"or overlay.frameKind=="focus")) then
             combatCandidates=self:FrameCombatCandidates(unit,overlay.frameKind,combatRows)
         end
@@ -776,9 +777,11 @@ function F:Refresh(triggers)
         end
         local combatDisplayed={}
         local combatActions={friendly={},enemy={}}
+        local safeCombatActions={}
         local cleanupActions={}
         local combatGroups={}
         local combatDriver=""
+        local safeCombatDriver=""
         click.combatButtons={}
         click.combatButtonsByRelation={friendly={},enemy={}}
         self:EnsureIndicators(frame,overlay.indicators,math.max(self:IndicatorCapacity(),#candidates))
@@ -811,7 +814,8 @@ function F:Refresh(triggers)
             square.missingSlash:Hide()
             square:SetAttribute("unit",candidate.unit)
             self:PrepareCastFeedback(square,candidate,self.db.combatClicks and square.combatOnly)
-            square:SetAttribute("combat-clicks",self.db.combatClicks and square.combatOnly and not square.cleanupOnly and not square.outOfCombat)
+            square:SetAttribute("combat-clicks",(self.db.combatClicks or candidate.trinkCleanse or candidate.trinkLuffa)
+                and square.combatOnly and not square.cleanupOnly and not square.outOfCombat)
             square:SetAttribute("combat-alpha",self.db.combatOpacity/100)
             square:SetAttribute("buff-action",candidate.action.type)
             self:SetAction(square,"",candidate.action)
@@ -840,6 +844,15 @@ function F:Refresh(triggers)
                 local groupKey=(candidate.profile or 'self')..(candidate.allowDead and ':dead'or ':alive')
                 combatGroups[groupKey]=combatGroups[groupKey]or {};table.insert(combatGroups[groupKey],square)
             else displayed[#displayed+1]=square end
+            if square.combatOnly and square.outOfCombat and candidate.combatModifier
+                and candidate.combatModifier~=modifier and candidate.combatModifier~=priorityModifier then
+                local mod=candidate.combatModifier
+                local relation=candidate.targetRule=='enemy'and 'enemy'or 'friendly'
+                local rule=relation=='enemy' and 'harm' or (dual and 'help,noharm' or 'help')
+                safeCombatActions[mod]=candidate.action
+                safeCombatDriver=safeCombatDriver..'[mod:'..mod..',@'..unit..',exists,'..rule..','
+                    ..(candidate.allowDead and 'dead' or 'nodead')..'] show; '
+            end
             if square.combatOnly and not square.outOfCombat and candidate.combatModifier then
                 local mod=candidate.combatModifier
                 local relation=candidate.targetRule=='enemy'and 'enemy'or 'friendly'
@@ -883,6 +896,9 @@ function F:Refresh(triggers)
             if modifier then safeActions[modifier]=nextAction or blockedAction or nil end
             if priorityModifier then safeActions[priorityModifier]=nextPriorityAction or blockedPriorityAction or nil end
         end
+        for mod,action in pairs(safeCombatActions) do
+            if not safeActions[mod] then safeActions[mod]=action end
+        end
         if cleanup then
             driver='[combat] hide; '
             for _,mod in ipairs({'shift','ctrl','alt'})do
@@ -890,21 +906,23 @@ function F:Refresh(triggers)
             end
             driver=driver..'hide'
         end
-        for _,prefix in ipairs({"shift-","ctrl-","alt-"}) do
-            self:SetAction(click,prefix,safeActions[prefix:sub(1,-2)])
-            for _,key in ipairs({"type1","spell1","item1","macrotext1"}) do
-                click:SetAttribute("safe-"..prefix..key,click:GetAttribute(prefix..key))
+        for _,button in ipairs({click,overlay.modifierClick}) do
+            for _,prefix in ipairs({"shift-","ctrl-","alt-"}) do
+                self:SetAction(button,prefix,safeActions[prefix:sub(1,-2)])
+                for _,key in ipairs({"type1","spell1","item1","macrotext1"}) do
+                    button:SetAttribute("safe-"..prefix..key,button:GetAttribute(prefix..key))
+                end
             end
-        end
-        for _,mod in ipairs({"shift","ctrl","alt"})do
-            local action=combatActions.friendly[mod]or combatActions.enemy[mod]
-            for _,key in ipairs({"type","spell","item","macrotext"})do
-                click:SetAttribute("combat-"..mod.."-"..key.."1",action and action[key]or (key=="type"and ""or nil))
-            end
-            for _,relation in ipairs({'friendly','enemy'})do
-                local selected=combatActions[relation][mod]
-                for _,key in ipairs({'type','spell','item','macrotext'})do
-                    click:SetAttribute('combat-'..relation..'-'..mod..'-'..key..'1',selected and selected[key]or(key=='type'and ''or nil))
+            for _,mod in ipairs({"shift","ctrl","alt"})do
+                local action=combatActions.friendly[mod]or combatActions.enemy[mod]
+                for _,key in ipairs({"type","spell","item","macrotext"})do
+                    button:SetAttribute("combat-"..mod.."-"..key.."1",action and action[key]or (key=="type"and ""or nil))
+                end
+                for _,relation in ipairs({'friendly','enemy'})do
+                    local selected=combatActions[relation][mod]
+                    for _,key in ipairs({'type','spell','item','macrotext'})do
+                        button:SetAttribute('combat-'..relation..'-'..mod..'-'..key..'1',selected and selected[key]or(key=='type'and ''or nil))
+                    end
                 end
             end
         end
@@ -913,8 +931,9 @@ function F:Refresh(triggers)
         if duel then
             driver=combatDriver.."hide"
         elseif dual then
-            driver="[@"..unit..",noexists] hide; "..combatDriver.."[combat] hide; [@"..unit..",nohelp] hide; "..driver
-        else driver=combatDriver.."[combat] hide; "..driver end
+            driver="[@"..unit..",noexists] hide; "..combatDriver.."[combat] hide; "
+                ..safeCombatDriver.."[@"..unit..",nohelp] hide; "..driver
+        else driver=combatDriver.."[combat] hide; "..safeCombatDriver..driver end
         if overlay.driver~=driver then RegisterStateDriver(click,"visibility",driver);overlay.driver=driver end
         local modifierDriver=driver
         if overlay.modifierDriver~=modifierDriver then
@@ -922,16 +941,24 @@ function F:Refresh(triggers)
             overlay.modifierDriver=modifierDriver
         end
         click:SetAttribute('dual-profile',dual)
+        overlay.modifierClick:SetAttribute('dual-profile',dual)
         local relation="friendly"
         if dual then
             local relationDriver='[@'..unit..',harm] enemy; [@'..unit..',help] friendly; enemy'
-            if click.relationDriver~=relationDriver then RegisterStateDriver(click,'relation',relationDriver);click.relationDriver=relationDriver end
+            for _,button in ipairs({click,overlay.modifierClick}) do
+                if button.relationDriver~=relationDriver then
+                    RegisterStateDriver(button,'relation',relationDriver)
+                    button.relationDriver=relationDriver
+                end
+            end
             if duel then
                 relation=SecureCmdOptionParse and SecureCmdOptionParse(relationDriver) or click:GetAttribute("state-relation") or "enemy"
             end
         end
         if duel then
-            for _,mod in ipairs({"shift","ctrl","alt"}) do self:SetAction(click,mod.."-",combatActions[relation][mod]) end
+            for _,button in ipairs({click,overlay.modifierClick}) do
+                for _,mod in ipairs({"shift","ctrl","alt"}) do self:SetAction(button,mod.."-",combatActions[relation][mod]) end
+            end
         end
         local combatState=duel and "combat" or "[combat] combat; safe"
         if click.combatState~=combatState then
@@ -943,6 +970,8 @@ function F:Refresh(triggers)
             overlay.modifierClick.combatState=combatState
         end
         if not cleanup then click.combatButtons=click.combatButtonsByRelation[relation] end
+        overlay.modifierClick.combatButtons=click.combatButtons
+        overlay.modifierClick.combatButtonsByRelation=click.combatButtonsByRelation
         if frame==PlayerFrame then
             self.selfAction=keyboardAction or blockedKeyboardAction or nil
             self.selfPriorityAction=keyboardPriorityAction or blockedKeyboardPriorityAction or nil

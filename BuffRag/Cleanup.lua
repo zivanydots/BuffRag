@@ -182,7 +182,7 @@ function F:MatchingDispel(types,snapshot)
     if snapshot.complete then return false end
 end
 function F:CleanupCandidates(unit,candidates)
-    if InCombatLockdown()or not self.db.combatClicks then return nil end
+    if InCombatLockdown() then return nil end
     local friend=read(UnitIsFriend,'player',unit)
     if not self:IsSelf(unit)and friend~=true then return nil end
     local dead=read(UnitIsDeadOrGhost,unit)

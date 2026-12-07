@@ -124,6 +124,21 @@ function F:AddOptionsText(parent,value,x,y,width)
     font:SetJustifyH("LEFT"); font:SetText(value)
     return font
 end
+function F:StyleOptionsTableHeading(heading)
+    heading:SetFontObject(GameFontNormalSmall)
+    heading:SetTextColor(1,.82,0)
+    return heading
+end
+function F:StyleOptionsTableRow(row,index)
+    local background=row:CreateTexture(nil,"BACKGROUND")
+    background:SetAllPoints()
+    background:SetColorTexture(1,.82,0,index%2==0 and .055 or 0)
+    local divider=row:CreateTexture(nil,"BACKGROUND")
+    divider:SetHeight(1)
+    divider:SetPoint("BOTTOMLEFT",row,"BOTTOMLEFT",0,0)
+    divider:SetPoint("BOTTOMRIGHT",row,"BOTTOMRIGHT",0,0)
+    divider:SetColorTexture(.25,.22,.17,1)
+end
 function F:SizeOptionsContent(content,height)
     content:SetHeight(height)
     local scroll=content.scroll
@@ -133,9 +148,17 @@ function F:SizeOptionsContent(content,height)
     if content.listPage then self:LayoutListColumns() end
 end
 function F:CreateTableBody(page,top,footer,customWidth)
+    local backing=CreateFrame("Frame",nil,page,"BackdropTemplate")
+    backing:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
+    backing:SetBackdropColor(.065,.065,.065,1)
+    backing:SetBackdropBorderColor(.27,.24,.19,1)
+    backing:SetFrameLevel(page:GetFrameLevel())
     local scroll=CreateFrame("ScrollFrame",nil,page,"UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT",page,"TOPLEFT",0,-top)
     scroll:SetPoint("BOTTOMRIGHT",page,"BOTTOMRIGHT",-28,footer)
+    backing:SetPoint("TOPLEFT",scroll,"TOPLEFT",-4,4)
+    backing:SetPoint("BOTTOMRIGHT",scroll,"BOTTOMRIGHT",4,-4)
+    scroll.tableBacking=backing
     local content=CreateFrame("Frame",nil,scroll)
     content:SetSize(970,1); scroll:SetScrollChild(content); content.scroll=scroll
     if not customWidth then
