@@ -39,7 +39,7 @@ function F:CreateGlobalSettings(panel)
         tab:SetScript("OnClick",function() selectPage(index) end)
         tabs[index]=tab
         local page=CreateFrame("Frame",nil,window)
-        page:SetPoint("TOPLEFT",12,-75);page:SetSize(468,300)
+        page:SetPoint("TOPLEFT",12,-75);page:SetSize(468,325)
         pages[index]=page
     end
     self:AddOptionsDivider(window,12,-61,464)
@@ -146,10 +146,13 @@ function F:CreateGlobalSettings(panel)
     slider(general,"Window zoom","windowZoom",65,100,5,-16)
     text(general,"Resize the Buff Rag interface without changing the size of your unit-frame icons.",0,-39)
     panel.minimapCheckbox=check(general,"BuffRagMinimapEnabled","minimapEnabled","Show minimap icon","Add a Buff Rag shortcut to the minimap.",-91)
+    panel.groupedSelfIconsCheckbox=check(general,"BuffRagGroupedSelfIcons","showSelfIconsInGroup",
+        "Show Self frame icons while grouped",
+        "Keep icons on your character frame when a visible party or raid frame also shows you.",-147)
     local reset=CreateFrame("Button","BuffRagGlobalResetDefaults",general,"UIPanelButtonTemplate")
-    reset:SetPoint("TOPLEFT",0,-174);reset:SetSize(165,24);reset:SetText("Global Reset Settings")
+    reset:SetPoint("TOPLEFT",0,-206);reset:SetSize(165,24);reset:SetText("Global Reset Settings")
     reset:SetScript("OnClick",function() F:ResetDisplayedDefaults(true) end)
-    text(general,"Restore defaults for all Buff Rag tabs, frame icons and the buff shortcut. Click Save to keep the reset.",0,-207)
+    text(general,"Restore defaults for all Buff Rag tabs, frame icons and the buff shortcut. Click Save to keep the reset.",0,-239)
     panel.globalReset=reset
     for index,entry in ipairs({
         {"Manage profiles",function()F:OpenProfileManager()end},
@@ -157,10 +160,10 @@ function F:CreateGlobalSettings(panel)
         {"Import settings",function()F:OpenProfileTransfer(true)end},
     }) do
         local button=CreateFrame("Button",nil,general,"UIPanelButtonTemplate")
-        button:SetPoint("TOPLEFT",(index-1)*152,-244);button:SetSize(144,24);button:SetText(entry[1])
+        button:SetPoint("TOPLEFT",(index-1)*152,-273);button:SetSize(144,24);button:SetText(entry[1])
         button:SetScript("OnClick",entry[2])
     end
-    text(general,"Right-click the minimap icon to switch profiles. Settings codes can be shared with the same class.",0,-278)
+    text(general,"Right-click the minimap icon to switch profiles. Settings codes can be shared with the same class.",0,-307)
 
     function window:Sync()
         self.syncing=true

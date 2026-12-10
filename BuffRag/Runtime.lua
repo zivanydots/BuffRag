@@ -121,6 +121,7 @@ function F:UpgradeSettings(settings)
         end
     end
     fill(settings, self.defaults)
+    settings.showSelfIconsInGroup=settings.showSelfIconsInGroup==true
     for _,entry in ipairs(self.catalogue) do
         local minutes=settings.reapplyEarly[entry.key]
         if minutes==true then minutes=2 elseif minutes==false then minutes=0 end
@@ -616,6 +617,33 @@ local function frameUnit(frame,kind)
     if frame==PlayerFrame then return "player" end
     return frame.unit or frame:GetAttribute("unit")
 end
+function F:UpdateGroupedSelfIcons()
+    local selfOverlay=self.overlays[PlayerFrame]
+    if not selfOverlay then return end
+    local hideBuff,hideCombat=false,false
+    local grouped=IsInGroup and IsInGroup()
+    if not self.testUI and not self.db.showSelfIconsInGroup and public(grouped) and grouped then
+        for frame,overlay in pairs(self.overlays) do
+            if (overlay.frameKind=="party" or overlay.frameKind=="raidParty" or overlay.frameKind=="raid")
+                and (overlay.hasBuffDisplayCandidates or overlay.hasCombatDisplayCandidates) then
+                local shown=frame:IsVisible()
+                local unit=frameUnit(frame,overlay.frameKind)
+                if public(shown) and shown and public(unit) and unit
+                    and not self:IsGroupPreviewFrame(overlay.frameKind,unit) and self:IsSelf(unit) then
+                    hideBuff=hideBuff or overlay.hasBuffDisplayCandidates==true
+                    hideCombat=hideCombat or overlay.hasCombatDisplayCandidates==true
+                    if hideBuff and hideCombat then break end
+                end
+            end
+        end
+    end
+    local driver=hideBuff and (hideCombat and "hide" or "[combat] show; hide")
+        or (hideCombat and "[combat] hide; show" or "show")
+    if selfOverlay.groupVisibility~=driver then
+        RegisterStateDriver(selfOverlay.indicators,"visibility",driver)
+        selfOverlay.groupVisibility=driver
+    end
+end
 function F:SelectFrameQueueAction(queue,priority,squares)
     local blocked,outOfRange
     for index=1,queue.count do
@@ -882,6 +910,8 @@ function F:Refresh(triggers)
                 end
             end
         end
+        overlay.hasBuffDisplayCandidates=#displayed>0
+        overlay.hasCombatDisplayCandidates=#combatDisplayed>0
         for index=#candidates+1,#overlay.indicators.squares do
             local square=overlay.indicators.squares[index]
             if square.nativeDispel and square.nativeDispel.unit then self:PrepareNativeDispel(square,false) end
@@ -995,6 +1025,7 @@ function F:Refresh(triggers)
         if first then self:LayoutIndicators(overlay.combatLayout,frame,self:IsSelf(unit),{},overlay.frameKind)end
         if perf then self:MarkPerfRefresh(perf,"layout") end
     end
+    self:UpdateGroupedSelfIcons()
     self.helpfulAuraCache=nil
     self:ScheduleEarlyBuffRefresh(self.earlyBuffNextAt)
     self.buffSpellUsability,self.refreshSpellUsability=self.refreshSpellUsability,nil

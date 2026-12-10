@@ -94,6 +94,26 @@ function F:CustomItemData(id,unit)
         or (count==0 and "Not carried" or (ready and "Ready" or "Cooldown")))))
     return {name=name or ("Item #"..id),count=count,ready=ready,usable=usable,status=status,buffActive=buffActive}
 end
+function F:DefaultCustomItemUseOn(id)
+    if not C_Item.GetItemNameByID then return "auto" end
+    local name=C_Item.GetItemNameByID(id)
+    if (issecretvalue and issecretvalue(name)) or type(name)~="string" then return "auto" end
+    name=name:lower()
+                                                                           
+    local stones={firestone=true,["greater firestone"]=true,["major firestone"]=true,
+        spellstone=true,["greater spellstone"]=true,["major spellstone"]=true}
+    if stones[name] then return "mainhand" end
+    if name:match(" wizard oil$") or name:match(" mana oil$")
+        or name:match(" sharpening stone$") or name:match(" weightstone$")
+        or name:match("%f[%a]poison%s*[ivx]*$") then return "mainhand" end
+    if (name:match(" oil$") or name:match(" weapon coating$") or name:match(" weapon polish$"))
+        and C_Item.GetItemSpell then
+        local ok,effect,spell=pcall(C_Item.GetItemSpell,id)
+        if ok and not (issecretvalue and (issecretvalue(effect) or issecretvalue(spell)))
+            and (effect or spell) then return "mainhand" end
+    end
+    return "auto"
+end
 function F:AddCustomItem(input)
     if InCombatLockdown() then return false,"Edit items outside combat." end
     local value=tostring(input or "")
@@ -101,7 +121,7 @@ function F:AddCustomItem(input)
     if not id or id<=0 or id>2147483647 or id~=math.floor(id) then return false,"Drop an item here, or paste its item link / ID." end
     if self:IsCustomItemEquipment(id) then return false,"Equipment is not supported. Add an item used from your bags." end
     for _,entry in ipairs(self.db.items) do if entry.id==id then return false,"That item is already in your list." end end
-    self.db.items[#self.db.items+1]={id=id,enabled=true,buffVisible=true,queue=true,self=true,party=false,raid=false,target=false,focus=false,prioritySelected=false,buffMode="auto",useOn='auto',cleanupRole='auto'}
+    self.db.items[#self.db.items+1]={id=id,enabled=true,buffVisible=true,queue=true,self=true,party=false,raid=false,target=false,focus=false,prioritySelected=false,buffMode="auto",useOn=self:DefaultCustomItemUseOn(id),cleanupRole='auto'}
     self.db.itemsEnabled=true
     self.db.selfPriority=self:NormalizeSelfPriority(self.db.selfPriority)
     self:Refresh()

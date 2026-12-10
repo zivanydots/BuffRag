@@ -20,6 +20,8 @@ If Buff Rag warns about FelBot, disable FelBot in WoW's AddOns list and reload.
 
 Enable the buffs you want, choose which frames show each icon, and drag rows or use the arrows to set the order. A buff supplied by another player also clears its missing-buff icon. Unlearned abilities are greyed out.
 
+When grouped, Buff Rag hides icons beside your Self frame if your visible Party or Raid frame already shows them. Frame clicks and keybindings continue to work. Turn on **Show Self frame icons while grouped** under **Global Settings → General** to display both sets.
+
 - **Queue** runs through selected entries in order. Hold **SHIFT** by default and left-click the unit frame.
 - **Reapply early** can return an active buff to Buff Mode before it expires. Choose Off or 1–5 minutes for each eligible spell. The icon can then be clicked or used by its queue.
 - **Bypass Q** is off by default. Enable it under **Global Settings → Buff Mode** to show the extra column in Buff Mode and Bag Items. Hold **CTRL** by default and left-click a frame to run only Bypass Q entries in list order, skipping the standard queue.
@@ -42,6 +44,8 @@ A Paladin can show several blessings on raid frames, keep them out of both queue
 ## Bag Items
 
 Drag a usable item from your bags onto **Bag Items**. Choose where its icon appears and whether it joins a buff queue. Move the **Bag Items** row in Buff Mode to choose where those items enter the buff order. Use the **Enable in Buff Mode** and **Enable in Combat Mode** columns to make an item available in either mode or both. The cog opens item options and a **Keybindings** tab with a shortcut for each enabled target. Party and Raid shortcuts use the unit frame under your mouse. Buff Mode item icons show an item's cooldown after use, so you can see when it is ready again.
+
+Newly added weapon oils, poisons, sharpening stones, weightstones and usable Warlock stones default to **Main-hand weapon**. Change the selected hand in item options if needed. Existing item choices are preserved.
 
 With Combat Mode enabled, tick **Enable in Combat Mode** for items you want to use there and choose their frames. Move the **Bag Items** row on the relevant Combat Mode frame tab to position those icons. A bandage can remain available on friendly frames in both modes; you can also add an Iron Grenade for PvP. Combat items stay out of the buff queues, even when their Buff Mode icons are enabled.
 
