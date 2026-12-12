@@ -1,46 +1,493 @@
 local _, F = ...
-local points = {left={"BOTTOMLEFT","TOPLEFT"}, center={"BOTTOM","TOP"}, right={"BOTTOMRIGHT","TOPRIGHT"}}
-local bottomPoints = {left={"TOPLEFT","BOTTOMLEFT"}, center={"TOP","BOTTOM"}, right={"TOPRIGHT","BOTTOMRIGHT"}}
+local topPoints = {left="TOPLEFT", center="TOP", right="TOPRIGHT"}
+local bottomPoints = {left="BOTTOMLEFT", center="BOTTOM", right="BOTTOMRIGHT"}
+local unitFrameTopInset=19
+local function hasTopInset(kind)
+    return kind=="self" or kind=="target" or kind=="focus"
+        or kind=="drTarget" or kind=="drFocus"
+end
 function F:TintPreviewIcon(texture,combat,dr)
     if dr then texture:SetColorTexture(.15,.85,.24,.35)
     elseif combat then texture:SetColorTexture(1,.42,.06,.27)
     else texture:SetColorTexture(.15,.48,1,.27) end
 end
 F.frameIconLayouts = {
-    self = {"selfPlacement","selfTopAlign","selfVertical","selfSize","selfOffset","selfIconVertical","selfGrow","selfWrap","selfWrapDirection"},
-    party = {"placement","topAlign","vertical","size","offset","iconVertical","grow","wrap","wrapDirection"},
-    raidParty = {"raidPartyPlacement","raidPartyTopAlign","raidPartyVertical","raidPartySize","raidPartyOffset","raidPartyIconVertical","raidPartyGrow","raidPartyWrap","raidPartyWrapDirection"},
-    raid = {"raidPlacement","raidTopAlign","raidVertical","raidSize","raidOffset","raidIconVertical","raidGrow","raidWrap","raidWrapDirection"},
-    target = {"targetPlacement","targetTopAlign","targetVertical","targetSize","targetOffset","targetIconVertical","targetGrow","targetWrap","targetWrapDirection"},
-    focus = {"focusPlacement","focusTopAlign","focusVertical","focusSize","focusOffset","focusIconVertical","focusGrow","focusWrap","focusWrapDirection"},
+    self = {"selfPlacement","selfTopAlign","selfVertical","selfSize","selfOffset","selfIconVertical","selfGrow","selfWrap","selfWrapDirection","selfCollapseSecondRow"},
+    party = {"placement","topAlign","vertical","size","offset","iconVertical","grow","wrap","wrapDirection","collapseSecondRow"},
+    raidParty = {"raidPartyPlacement","raidPartyTopAlign","raidPartyVertical","raidPartySize","raidPartyOffset","raidPartyIconVertical","raidPartyGrow","raidPartyWrap","raidPartyWrapDirection","raidPartyCollapseSecondRow"},
+    raid = {"raidPlacement","raidTopAlign","raidVertical","raidSize","raidOffset","raidIconVertical","raidGrow","raidWrap","raidWrapDirection","raidCollapseSecondRow"},
+    target = {"targetPlacement","targetTopAlign","targetVertical","targetSize","targetOffset","targetIconVertical","targetGrow","targetWrap","targetWrapDirection","targetCollapseSecondRow"},
+    focus = {"focusPlacement","focusTopAlign","focusVertical","focusSize","focusOffset","focusIconVertical","focusGrow","focusWrap","focusWrapDirection","focusCollapseSecondRow"},
     drTarget = {"drTargetPlacement","drTargetAlign","drTargetGap","drTargetSize","drTargetOffset","drTargetVertical","drTargetGrow"},
     drFocus = {"drFocusPlacement","drFocusAlign","drFocusGap","drFocusSize","drFocusOffset","drFocusVertical","drFocusGrow"},
     drNameplate = {"drNameplatePlacement","drNameplateAlign","drNameplateGap","drNameplateSize","drNameplateOffset","drNameplateVertical","drNameplateGrow"},
 }
+F.combatFrameSizeKeys={self="combatSelfSize",party="combatPartySize",raidParty="combatRaidPartySize",
+    raid="combatRaidSize",target="combatTargetSize",focus="combatFocusSize"}
 F.drLayoutKinds={target="drTarget",focus="drFocus",nameplate="drNameplate"}
-function F:FrameIconOffsetBounds(anchor,gap)
+function F:ModifierIconPosition(kind,mode,modifier)
+    if self:FixedPortraitModifier(kind) then return end
+    local positions=self.db and self.db.modifierIconPositions
+    if type(positions)=="table" then
+
+
+
+        for _,savedMode in ipairs({"buffs","combat"}) do
+            local group=positions[savedMode]
+            local frame=type(group)=="table" and group[kind]
+            local position=type(frame)=="table" and frame[modifier]
+            if type(position)=="table" and type(position.x)=="number" and type(position.y)=="number" then
+                return position.x,position.y
+            end
+        end
+    end
+end
+
+function F:SetModifierIconPosition(kind,mode,modifier,x,y)
+    if self:FixedPortraitModifier(kind) then return end
+    local positions=self.db.modifierIconPositions
+    if type(positions)~="table" then positions={};self.db.modifierIconPositions=positions end
+    x=math.max(-600,math.min(600,math.floor(x+.5)))
+    y=math.max(-600,math.min(600,math.floor(y+.5)))
+    for _,savedMode in ipairs({"buffs","combat"}) do
+        if type(positions[savedMode])~="table" then positions[savedMode]={} end
+        if type(positions[savedMode][kind])~="table" then positions[savedMode][kind]={} end
+        positions[savedMode][kind][modifier]={x=x,y=y}
+    end
+end
+
+function F:ModifierPreviewLayout(kind)
+    if self:FixedPortraitModifier(kind) then return "stack" end
+    local layouts=self.db and self.db.modifierPreviewLayouts
+    local value=type(layouts)=="table" and layouts[kind]
+    if value=="separate" or value=="row" or value=="stack" then return value end
+    if kind=="raidParty" or kind=="raid" then
+
+
+
+        local firstX,firstY,count
+        count=0
+        for _,modifier in ipairs({"shift","ctrl","alt"}) do
+            local x,y=self:ModifierIconPosition(kind,nil,modifier)
+            if x then
+                count=count+1
+                if firstX==nil then firstX,firstY=x,y
+                elseif x~=firstX or y~=firstY then return "separate" end
+            end
+        end
+        if count>0 and count<3 then return "separate" end
+        return "stack"
+    end
+    return "separate"
+end
+
+function F:DefaultModifierPreviewCenter(frame)
+    local overlay=self.overlays and self.overlays[frame]
+    local anchor=overlay and overlay.combatModifierAnchor
+    local anchorX,anchorY
+    if anchor then anchorX,anchorY=anchor:GetCenter() end
+    local frameX,frameY=frame:GetCenter()
+    local frameScale=frame:GetEffectiveScale()
+    if anchorX and frameX and frameScale>0 then
+        local anchorScale=anchor:GetEffectiveScale()
+        return (anchorX*anchorScale-frameX*frameScale)/frameScale,
+            (anchorY*anchorScale-frameY*frameScale)/frameScale
+    end
+    return 0,0
+end
+
+function F:SetModifierPreviewLayout(kind,layout,frame,row)
+    if self:FixedPortraitModifier(kind) then return end
+    if layout~="separate" and layout~="row" and layout~="stack" then return end
+    local size=math.min(42,math.max(22,math.floor(math.min(frame:GetWidth(),frame:GetHeight())*.58+.5)))
+    if kind=="raidParty" or kind=="raid" then size=math.max(12,math.floor(frame:GetHeight()*.62+.5)) end
+    local cx,cy,count=0,0,0
+    for _,modifier in ipairs({"shift","ctrl","alt"}) do
+        local x,y=self:ModifierIconPosition(kind,nil,modifier)
+        if x then cx,cy,count=cx+x,cy+y,count+1 end
+    end
+    if count>0 then cx,cy=cx/count,cy/count
+    else cx,cy=self:DefaultModifierPreviewCenter(frame) end
+    local step=layout=="row" and size+2 or layout=="separate" and size+8 or 0
+    for index,modifier in ipairs({"shift","ctrl","alt"}) do
+        self:SetModifierIconPosition(kind,nil,modifier,cx+(index-2)*step,cy)
+    end
+    self.db.modifierPreviewLayouts=self.db.modifierPreviewLayouts or {}
+    self.db.modifierPreviewLayouts[kind]=layout
+end
+
+function F:HideModifierLayoutPopover()
+    if self.modifierLayoutPopover then self.modifierLayoutPopover:Hide() end
+end
+
+function F:ScheduleModifierLayoutPopoverHide()
+    local popover=self.modifierLayoutPopover
+    if not popover or not popover:IsShown() then return end
+    popover.hideSerial=(popover.hideSerial or 0)+1
+    local serial=popover.hideSerial
+    C_Timer.After(.12,function()
+        if not popover:IsShown() or popover.hideSerial~=serial then return end
+        local handle=popover.handle
+        if not popover:IsMouseOver() and not (handle and handle:IsVisible() and handle:IsMouseOver()) then
+            popover:Hide()
+        end
+    end)
+end
+
+function F:ShowModifierLayoutPopover(handle)
+    if not handle or not handle:IsVisible() then return end
+    if self:FixedPortraitModifier(handle.previewKind) then
+        self:HideModifierLayoutPopover()
+        return
+    end
+    local popover=self.modifierLayoutPopover
+    if not popover then
+        popover=CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
+        popover:SetSize(256,88)
+        popover:SetFrameStrata("TOOLTIP")
+        popover:SetClampedToScreen(true)
+        popover:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
+        popover:SetBackdropColor(.055,.055,.055,.98)
+        popover:SetBackdropBorderColor(.65,.52,.2,1)
+        popover:EnableMouse(true)
+        popover.title=popover:CreateFontString(nil,"OVERLAY","GameFontNormal")
+        popover.title:SetPoint("TOPLEFT",10,-8)
+        popover.title:SetTextColor(1,.82,0)
+        popover.info=popover:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        popover.info:SetPoint("TOPLEFT",10,-30)
+        popover.info:SetText("Drag the icon to place it. Choose a layout:")
+        popover.buttons={}
+        for index,choice in ipairs({"Separate","Row","Stack"}) do
+            local value=choice:lower()
+            local button=self:CreateOptionsTab(popover,choice,76,22)
+            button:SetPoint("BOTTOMLEFT",9+(index-1)*79,9)
+            button:SetScript("OnClick",function()
+                local icon=popover.handle
+                if not icon or InCombatLockdown() then return end
+                local row=icon.ownerRow
+                F:SetModifierPreviewLayout(icon.previewKind,value,icon.ownerFrame,row)
+                F:Refresh()
+                local options=F.options and F.options.iconOptions
+                if options then options:Sync() end
+                local current=row and row.modifierHandles and row.modifierHandles[icon.modifier]
+                if current and current:IsVisible() then F:ShowModifierLayoutPopover(current) end
+            end)
+            popover.buttons[value]=button
+        end
+        popover:SetScript("OnEnter",function(self)
+            self.hideSerial=(self.hideSerial or 0)+1
+        end)
+        popover:SetScript("OnLeave",function() F:ScheduleModifierLayoutPopoverHide() end)
+        popover:SetScript("OnHide",function(self) self.handle=nil end)
+        popover:Hide()
+        self.modifierLayoutPopover=popover
+    end
+    GameTooltip:Hide()
+    popover.hideSerial=(popover.hideSerial or 0)+1
+    popover.handle=handle
+    local layout=self:ModifierPreviewLayout(handle.previewKind)
+    popover.title:SetText(layout=="stack" and "Modify icon layout" or (handle.modifier:upper().." modifier icon"))
+    popover.info:SetText(layout=="separate" and "Drag this icon. Choose a layout:"
+        or "Drag to move the group. Choose a layout:")
+    for value,button in pairs(popover.buttons) do self:SelectOptionsTab(button,value==layout) end
+    popover:ClearAllPoints()
+    popover:SetPoint("BOTTOMLEFT",handle,"TOPRIGHT",0,0)
+    popover:Show()
+end
+
+function F:ShowModifierPlacementPreview(row,frame,kind,mode,candidates)
+    row.modifierHandles=row.modifierHandles or {}
+    row:SetScript("OnUpdate",nil)
+    local fixedPortrait=self:FixedPortraitModifier(kind)
+    if (kind=="self" or kind=="target" or kind=="focus") and not row.selfBadgeHooked then
+        local refreshBadge=function() F:RefreshSelfModifierLevelBadge(F.overlays[frame]) end
+        row:HookScript("OnShow",refreshBadge)
+        row:HookScript("OnHide",refreshBadge)
+        row.selfBadgeHooked=true
+    end
+    local size=math.min(42,math.max(22,math.floor(math.min(frame:GetWidth(),frame:GetHeight())*.58+.5)))
+    if kind=="raidParty" or kind=="raid" then
+        size=math.max(12,math.floor(frame:GetHeight()*.62+.5))
+    elseif fixedPortrait then
+        local _,portraitSize=self:ModifierPortraitAnchor(frame,kind)
+        size=portraitSize
+    end
+    local centerX,centerY=self:DefaultModifierPreviewCenter(frame)
+    local layout=self:ModifierPreviewLayout(kind)
+    if layout~="stack" then row.modifierCycle=nil end
+    local step=layout=="row" and size+2 or layout=="separate" and size+8 or 0
+    local shown={}
+    for index,modifier in ipairs({"shift","ctrl","alt"}) do
+        local handle=row.modifierHandles[modifier]
+        local candidate=candidates and candidates[modifier]
+        if candidate and not handle then
+            handle=CreateFrame("Frame",nil,row)
+            handle:EnableMouse(not fixedPortrait)
+
+
+
+            handle:SetFrameStrata("HIGH")
+            handle.visual=handle
+            if kind=="self" or kind=="target" or kind=="focus" then
+                local refreshBadge=function() F:RefreshSelfModifierLevelBadge(F.overlays[frame]) end
+                handle:HookScript("OnShow",refreshBadge)
+                handle:HookScript("OnHide",refreshBadge)
+            end
+            handle.texture=handle:CreateTexture(nil,"ARTWORK")
+            handle.texture:SetAllPoints()
+            self:CreateIconOverlay(handle)
+            handle.border=handle:CreateTexture(nil,"OVERLAY")
+            handle.border:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+            handle.border:SetPoint("TOPLEFT",-4,4)
+            handle.border:SetPoint("BOTTOMRIGHT",4,-4)
+            handle.border:SetBlendMode("ADD")
+            handle.border:SetVertexColor(1,.45,.1)
+            handle.label=handle:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+            handle.label:SetPoint("BOTTOM",handle,"TOP",0,2)
+            handle.label:SetTextColor(1,.82,0)
+            if not fixedPortrait then
+                handle:SetScript("OnEnter",function(icon)
+                    F:ShowModifierLayoutPopover(icon)
+                end)
+                handle:SetScript("OnLeave",function() F:ScheduleModifierLayoutPopoverHide() end)
+                handle:SetScript("OnMouseDown",function(icon,button)
+                    local options=F.options and F.options.iconOptions
+                    if button=="LeftButton" and options and options:IsShown() then
+                        F:HideModifierLayoutPopover()
+                        options:StartModifierDrag(icon)
+                    end
+                end)
+            end
+            row.modifierHandles[modifier]=handle
+        end
+        if candidate then
+            handle.ownerFrame,handle.ownerRow,handle.previewKind,handle.previewMode,handle.modifier=frame,row,kind,mode,modifier
+            handle:SetFrameLevel(frame:GetFrameLevel()+(fixedPortrait and 220 or 67)+index)
+            handle:SetSize(size,size)
+            handle:SetAlpha(1)
+            handle.label:SetText(modifier:upper())
+            self:PaintIcon(handle,candidate.spellID,candidate.itemID,candidate.creation)
+            local anchor,x,y
+            if fixedPortrait then
+                anchor,_,x,y=self:ModifierPortraitAnchor(frame,kind)
+                handle.hasCustomPosition=false
+                handle:SetScale(self:ModifierPortraitScale(anchor,row))
+                self:RoundPortraitModifierIcon(handle,frame,kind)
+            else
+                anchor=frame
+                handle:SetScale(1)
+                x,y=self:ModifierIconPosition(kind,mode,modifier)
+                handle.hasCustomPosition=x~=nil
+            end
+            handle:ClearAllPoints()
+            handle:SetPoint("CENTER",anchor,"CENTER",x or centerX+(index-2)*step,y or centerY)
+            handle:Show()
+            shown[#shown+1]=handle
+        elseif handle then
+            if self.modifierLayoutPopover and self.modifierLayoutPopover.handle==handle then
+                self:HideModifierLayoutPopover()
+            end
+            handle:Hide()
+        end
+    end
+    if layout=="stack" and #shown>1 then
+        local elapsed=row.modifierCycle or 0
+        row:SetScript("OnUpdate",function(_,dt)
+            elapsed=elapsed+dt
+            row.modifierCycle=elapsed
+            local phase=(elapsed/2.2)%#shown
+            local first=math.floor(phase)+1
+            local nextIndex=first%#shown+1
+            local fade=math.max(0,math.min(1,(phase-math.floor(phase)-.62)/.38))
+            for index,handle in ipairs(shown) do
+                handle:SetAlpha(index==first and 1-fade or index==nextIndex and fade or 0)
+            end
+        end)
+    end
+end
+function F:FrameIconOffsetBounds(anchor,gap,kind)
     local minX=(anchor=="left" or anchor=="right") and 0 or -400
-    local minY=anchor=="top" and -gap or -200
+    local minY=anchor=="top" and -gap-(hasTopInset(kind) and unitFrameTopInset or 0) or -200
     local maxY=anchor=="bottom" and gap or 200
     return minX,200,minY,maxY
 end
 function F:NormalizeFrameIconOffsets(settings,kind)
     local keys=self.frameIconLayouts[kind]
     settings[keys[3]]=math.max(0,math.min(80,tonumber(settings[keys[3]]) or self.defaults[keys[3]]))
-    local minX,maxX,minY,maxY=self:FrameIconOffsetBounds(settings[keys[1]],settings[keys[3]])
+    local minX,maxX,minY,maxY=self:FrameIconOffsetBounds(settings[keys[1]],settings[keys[3]],kind)
     settings[keys[5]]=math.max(minX,math.min(maxX,tonumber(settings[keys[5]]) or self.defaults[keys[5]]))
     settings[keys[6]]=math.max(minY,math.min(maxY,tonumber(settings[keys[6]]) or self.defaults[keys[6]]))
     if keys[8] then settings[keys[8]]=math.max(0,math.min(15,math.floor(tonumber(settings[keys[8]]) or self.defaults[keys[8]]))) end
     if keys[9] and settings[keys[9]]~="above" and settings[keys[9]]~="below" and settings[keys[9]]~="center" then settings[keys[9]]=self.defaults[keys[9]] end
 end
-function F:FrameLayout(frame,kind)
-    if kind~="target" and kind~="focus" and frame==PlayerFrame then kind="self" end
-    local keys=self.frameIconLayouts[kind==true and "raidParty" or kind] or self.frameIconLayouts.party
-    local db=self.db
-    return {placement=db[keys[1]],align=db[keys[2]],gap=db[keys[3]],size=db[keys[4]],offset=db[keys[5]],shift=db[keys[6]],grow=db[keys[7]],wrap=keys[8] and db[keys[8]],wrapDirection=keys[9] and db[keys[9]]}
+
+
+function F:FrameIconSnap(frame,x,y,groupWidth,groupHeight)
+    local left,top=frame:GetLeft(),frame:GetTop()
+    if not left or not top then return end
+    local scale=frame:GetEffectiveScale()
+    local width,height=frame:GetWidth()*scale,frame:GetHeight()*scale
+    left,top=left*scale,top*scale
+    local cx,cy=left+width/2,top-height/2
+    local dx=(x-cx)/math.max(width/2,1)
+    local dy=(y-cy)/math.max(height/2,1)
+    local outsideX=math.abs(x-cx)-(width+(groupWidth or 0))/2
+    local outsideY=math.abs(y-cy)-(height+(groupHeight or 0))/2
+
+
+    if (frame==PlayerFrame or frame==TargetFrame or frame==FocusFrame) and y>cy then
+        outsideY=outsideY+unitFrameTopInset*scale
+    end
+    local placement
+    if outsideX<=0 and outsideY<=0 then placement="center"
+    elseif outsideX/math.max(width,1)>=outsideY/math.max(height,1) then placement=dx<0 and "left" or "right"
+    else placement=dy>0 and "top" or "bottom" end
+    local align=dx<-.33 and "left" or dx>.33 and "right" or "center"
+    local grow=placement=="left" and "left" or placement=="right" and "right"
+        or x>cx and "left" or "right"
+    local wrapDirection=placement=="top" and "above" or placement=="bottom" and "below"
+        or dy>.4 and "above" or dy<-.4 and "below" or "center"
+    return placement,align,grow,wrapDirection,left,top,width,height
 end
-function F:LayoutIndicators(row, frame, isSelf, buttons, kind)
-    local config=self:FrameLayout(frame,kind)
+
+
+
+function F:PlaceDraggedIconRow(row,frame,kind,mode,x,y,allowAutoSize)
+    local rowScale=row:GetEffectiveScale()
+    local placement,align,grow,wrapDirection,left,top,width,height=self:FrameIconSnap(frame,x,y,
+        row:GetWidth()*rowScale,row:GetHeight()*rowScale)
+    if not placement then return false end
+    local keys=self.frameIconLayouts[kind]
+    local db=self.db
+    local oldPlacement=db[keys[1]]
+    db[keys[1]],db[keys[2]],db[keys[7]]=placement,align,grow
+    if keys[9] then db[keys[9]]=wrapDirection end
+    local iconSizeKey=mode=="combat" and self.combatFrameSizeKeys[kind] or keys[4]
+    if allowAutoSize and placement=="center" and oldPlacement~="center" and keys[8]
+        and db[iconSizeKey]==self.defaults[iconSizeKey] then
+        local count=#(row.displayOrder or {})
+        local columns=db[keys[8]]>0 and math.min(count,db[keys[8]]) or count
+        if columns>0 then
+            local fit=math.floor((width/frame:GetEffectiveScale()-(columns-1)*db.spacing)/columns)
+            if fit<db[iconSizeKey] then db[iconSizeKey]=math.max(10,fit) end
+        end
+    end
+    db[keys[5]],db[keys[6]]=0,0
+    self:LayoutIndicators(row,frame,false,row.displayOrder or {},kind,mode)
+    local config=self:FrameLayout(frame,kind,mode)
+    local rowWidth,rowHeight=row:GetWidth(),row:GetHeight()
+    local cx,cy=left+width/2,top-height/2
+    local extra=(rowHeight-config.size)/2
+    local above=config.wrapDirection=="above" or not config.wrapDirection and placement=="top"
+    local correction=config.wrapDirection=="center" and 0 or (above and extra or -extra)
+    local baseX,baseY
+    if placement=="left" then
+        baseX=left-rowWidth*rowScale/2
+        baseY=cy+correction*rowScale
+    elseif placement=="right" then
+        baseX=left+width+rowWidth*rowScale/2
+        baseY=cy+correction*rowScale
+    elseif placement=="center" then
+        baseX=cx+(grow=="left" and (config.size-rowWidth)/2 or (rowWidth-config.size)/2)*rowScale
+        baseY=cy+correction*rowScale
+    else
+        local anchorX=(align=="left" and left) or (align=="right" and left+width) or cx
+        baseX=anchorX+(grow=="left" and (config.size-rowWidth)/2 or (rowWidth-config.size)/2)*rowScale
+        baseY=(placement=="top" and top+(config.gap-extra+correction+rowHeight/2)*rowScale)
+            or top-height+(-config.gap+extra+correction-rowHeight/2)*rowScale
+    end
+    local offset=(x-baseX)/rowScale
+    if placement=="left" then offset=-offset end
+    db[keys[5]]=math.floor(offset+.5)
+    db[keys[6]]=math.floor((y-baseY)/rowScale+.5)
+    self:NormalizeFrameIconOffsets(db,kind)
+    self:PositionIconRow(row,frame,self:FrameLayout(frame,kind,mode))
+    return oldPlacement~=placement
+end
+function F:FrameLayout(frame,kind,mode)
+    if kind~="target" and kind~="focus" and frame==PlayerFrame then kind="self" end
+    kind=kind==true and "raidParty" or kind
+    local keys=self.frameIconLayouts[kind] or self.frameIconLayouts.party
+    local db=self.db
+    local sizeKey=mode=="combat" and self.combatFrameSizeKeys[kind] or nil
+    return {placement=db[keys[1]],align=db[keys[2]],gap=db[keys[3]],size=db[sizeKey or keys[4]],offset=db[keys[5]],shift=db[keys[6]],grow=db[keys[7]],wrap=keys[8] and db[keys[8]],wrapDirection=keys[9] and db[keys[9]]}
+end
+local function iconPage(row,pager,index)
+    local page=CreateFrame("Frame",nil,pager,row.isPreviewRow and nil or "SecureHandlerBaseTemplate")
+    page:SetAllPoints(pager)
+    local switch=CreateFrame("Button",nil,page,row.isPreviewRow and nil or "SecureHandlerClickTemplate")
+    switch:RegisterForClicks("LeftButtonUp")
+    switch.texture=switch:CreateTexture(nil,"BACKGROUND")
+    switch.texture:SetAllPoints()
+    switch.texture:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+    local shade=switch:CreateTexture(nil,"ARTWORK")
+    shade:SetAllPoints()
+    shade:SetColorTexture(0,0,0,.6)
+    switch.text=switch:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    switch.text:SetPoint("CENTER")
+    switch.text:SetTextColor(1,.82,0)
+    switch:SetScript("OnEnter",function(button)
+        GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
+        GameTooltip:SetText("More frame icons",1,.82,0)
+        GameTooltip:AddLine("Click to view the other configured icons for this frame.",.9,.9,.9,true)
+        GameTooltip:Show()
+    end)
+    switch:SetScript("OnLeave",function()GameTooltip:Hide()end)
+    switch:Hide()
+    page.switch=switch
+    pager.pages[index]=page
+    if not row.isPreviewRow then pager:SetFrameRef("page"..index,page) end
+    return page
+end
+local function iconPager(row)
+    local pager=row.iconPager
+    if pager then return pager end
+    pager=CreateFrame("Frame",nil,row,row.isPreviewRow and nil or "SecureHandlerStateTemplate")
+    pager:SetAllPoints(row)
+    pager.pages={}
+    if not row.isPreviewRow then
+        pager:SetAttribute("_onstate-combat",[[
+            local count=self:GetAttribute("page-count") or 0
+            for i=1,count do
+                local page=self:GetFrameRef("page"..i)
+                if page then
+                    if i==1 then page:Show() else page:Hide() end
+                end
+            end
+        ]])
+        RegisterStateDriver(pager,"combat","[combat] combat; safe")
+    end
+    row.iconPager=pager
+    return pager
+end
+function F:BuffIconLimit(kind,wrap)
+    if type(wrap)~="number" or wrap<1 then return end
+    local keys=self.frameIconLayouts[kind]
+    return keys and self.db[keys[10]]==false and wrap or 2*wrap
+end
+function F:CollapseQueueIcons(buttons,limit,marker)
+    if not limit or limit<1 or #buttons<=limit then return buttons,{},0 end
+    local manual=0
+    for _,button in ipairs(buttons) do
+        if not button[marker] then manual=manual+1 end
+    end
+    if manual>=limit then return buttons,{},0 end
+    local queuedSlots=limit-1-manual
+    local kept,hidden={},{}
+    for _,button in ipairs(buttons) do
+        if not button[marker] then
+            kept[#kept+1]=button
+        elseif queuedSlots>0 then
+            kept[#kept+1]=button
+            queuedSlots=queuedSlots-1
+        else
+            hidden[#hidden+1]=button
+        end
+    end
+    return kept,hidden,#hidden
+end
+function F:LayoutIndicators(row, frame, isSelf, buttons, kind, mode)
+    local config=self:FrameLayout(frame,kind,mode)
     local size=config.size
     for index,button in ipairs(buttons) do button.layoutIndex=index end
     local combat=buttons[1] and buttons[1].combatOnly and not buttons[1].outOfCombat
@@ -48,6 +495,9 @@ function F:LayoutIndicators(row, frame, isSelf, buttons, kind)
         table.sort(buttons,function(a,b)return a.combatPosition<b.combatPosition end)
     elseif isSelf then
         table.sort(buttons,function(a,b)
+            local aQueue=a.isQueueButton==true and a.isBagCollapseButton~=true
+            local bQueue=b.isQueueButton==true and b.isBagCollapseButton~=true
+            if aQueue~=bQueue then return bQueue==true end
             if a.outOfCombat~=b.outOfCombat then return a.outOfCombat==true end
             if a.outOfCombat then return a.layoutIndex<b.layoutIndex end
             local first=F:SelfActionScore(a.buffKey,{itemIndex=a.itemIndex})
@@ -56,25 +506,90 @@ function F:LayoutIndicators(row, frame, isSelf, buttons, kind)
         end)
     end
     local count=#buttons
-    local columns=config.wrap and config.wrap>0 and math.min(count,config.wrap) or count
-    local rows=columns>0 and math.ceil(count/columns) or 1
+    local wrapped=config.wrap and config.wrap>0
+    local columns=wrapped and math.min(count,config.wrap) or count
+    local overflow=wrapped and count>2*config.wrap
+    local pageCapacity=overflow and 2*config.wrap-1 or count
+    local pageCount=overflow and math.ceil(count/pageCapacity) or 1
+    local rows=overflow and 2 or columns>0 and math.ceil(count/columns) or 1
     local height=rows*size+(rows-1)*self.db.spacing
     local above=config.wrapDirection=="above" or not config.wrapDirection and config.placement=="top"
     local firstY=above and -(height-size)/2 or (height-size)/2
     local rowDirection=above and 1 or -1
     local edge=config.grow=="left" and "RIGHT" or "LEFT"
     local direction=edge=="RIGHT" and -1 or 1
+    local pager=row.iconPager
+    if overflow then pager=iconPager(row) end
+    if pager then
+        while #pager.pages<pageCount do iconPage(row,pager,#pager.pages+1) end
+        if not row.isPreviewRow then pager:SetAttribute("page-count",#pager.pages) end
+        local active=row.isPreviewRow and pager.mode==mode and pager.lastCount==count
+            and math.min(pager.activePage or 1,pageCount) or 1
+        pager.activePage,pager.mode,pager.lastCount=active,mode,count
+        for index,page in ipairs(pager.pages) do
+            if index==active then page:Show() else page:Hide() end
+            local switch=page.switch
+            if overflow and index<=pageCount then
+                local visible=math.min(pageCapacity,count-(index-1)*pageCapacity)
+                switch.text:SetText("+"..(count-visible))
+                switch.text:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",
+                    math.max(9,math.min(16,math.floor(size*.5))),"THICKOUTLINE")
+                switch:SetSize(size,size)
+
+
+                switch:SetFrameLevel(buttons[1] and buttons[1]:GetFrameLevel() or row:GetFrameLevel())
+                switch:ClearAllPoints()
+                local slot=visible
+                local column=slot%columns
+                local line=math.floor(slot/columns)
+                switch:SetPoint(edge,row,edge,direction*column*(size+self.db.spacing),
+                    firstY+rowDirection*line*(size+self.db.spacing))
+                local nextPage=pager.pages[index%pageCount+1]
+                if row.isPreviewRow then
+                    switch:SetScript("OnClick",function()
+                        page:Hide();nextPage:Show();pager.activePage=index%pageCount+1
+                    end)
+                    switch:Show()
+                else
+                    switch:SetFrameRef("current",page)
+                    switch:SetFrameRef("next",nextPage)
+                    switch:SetAttribute("_onclick",[[
+                        local current=self:GetFrameRef("current")
+                        local nextPage=self:GetFrameRef("next")
+                        if current and nextPage then current:Hide();nextPage:Show() end
+                    ]])
+                    local visibility=buttons[1] and buttons[1].paletteVisibility
+                        or (mode=="combat" and "[combat] show; hide" or "[combat] hide; show")
+                    if switch.overflowDriver~=visibility then
+                        switch:Show()
+                        RegisterStateDriver(switch,"visibility",visibility)
+                        switch.overflowDriver=visibility
+                    end
+                end
+            elseif row.isPreviewRow then switch:Hide()
+            elseif switch.overflowDriver~="hide" then
+                RegisterStateDriver(switch,"visibility","hide")
+                switch.overflowDriver="hide"
+            end
+        end
+        row.overflowButton=overflow and pager.pages[1].switch or nil
+    end
     for index,button in ipairs(buttons) do
+        local pageIndex=overflow and math.floor((index-1)/pageCapacity)+1 or 1
+        if pager and button:GetParent()~=pager.pages[pageIndex] then
+            button:SetParent(pager.pages[pageIndex])
+        end
         button:ClearAllPoints()
         button:SetSize(size,size)
-        if button.rankBadge then
+        if button.text and (button.rankBadge or button.isQueueButton) then
             button.text:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",math.max(8,math.min(16,math.floor(size*.5))),"THICKOUTLINE")
         end
         if button.creationMark and button.creationMark:IsShown() then
             button.creationMark:SetScale(size/20)
         end
-        local column=(index-1)%columns
-        local line=math.floor((index-1)/columns)
+        local slot=overflow and (index-1)%pageCapacity or index-1
+        local column=slot%columns
+        local line=math.floor(slot/columns)
         button:SetPoint(edge,row,edge,direction*column*(size+self.db.spacing),firstY+rowDirection*line*(size+self.db.spacing))
     end
     row.displayOrder=buttons
@@ -88,11 +603,17 @@ function F:PositionIconRow(row,frame,config)
     local above=config.wrapDirection=="above" or not config.wrapDirection and placement=="top"
     local correction=config.wrapDirection=="center" and 0 or (above and extra or -extra)
     if placement=="top" then
-        local point=points[config.align] or points.right
-        row:SetPoint(point[1],frame,point[2],offset,config.gap+verticalShift-extra+correction)
+        local growsLeft=config.grow=="left"
+        row:SetPoint(growsLeft and "BOTTOMRIGHT" or "BOTTOMLEFT",frame,
+            topPoints[config.align] or topPoints.right,
+            offset+(growsLeft and config.size/2 or -config.size/2),
+            config.gap+verticalShift-extra+correction)
     elseif placement=="bottom" then
-        local point=bottomPoints[config.align] or bottomPoints.right
-        row:SetPoint(point[1],frame,point[2],offset,verticalShift-config.gap+extra+correction)
+        local growsLeft=config.grow=="left"
+        row:SetPoint(growsLeft and "TOPRIGHT" or "TOPLEFT",frame,
+            bottomPoints[config.align] or bottomPoints.right,
+            offset+(growsLeft and config.size/2 or -config.size/2),
+            verticalShift-config.gap+extra+correction)
     elseif placement=="center" then
         local growsLeft=config.grow=="left"
         local edge=growsLeft and "RIGHT" or "LEFT"
@@ -231,9 +752,12 @@ function F:SetTestMode(mode)
     if mode and InCombatLockdown()then return end
     self.testMode=mode;self.testUI=mode~=nil
     if not self.testUI then
+        self:HideModifierLayoutPopover()
         watchNameplatePreview(false)
         self.nameplatePreviewFrame,self.nameplatePreviewUnit=nil,nil
-        for _,preview in pairs(self.previews or {})do preview:Hide()end
+        for _,preview in pairs(self.previews or {})do
+            preview:SetScript("OnUpdate",nil);preview.modifierCycle=nil;preview:Hide()
+        end
         if self.groupPreviewHost and not InCombatLockdown() then self.groupPreviewHost:Hide() end
     end
     if not InCombatLockdown() then self:Refresh() else self:RefreshDR() end
@@ -280,6 +804,10 @@ local function configureGroupMember(host,kind,name)
     local standard=kind=="party"
     local template=standard and "PartyMemberFrameTemplate" or "CompactUnitFrameTemplate"
     local member=CreateFrame("Button",name,host,template)
+
+
+
+    if standard then member.unit="player" end
     member:UnregisterAllEvents()
     member:SetScript("OnUpdate",nil)
     member:SetScript("OnShow",nil)
@@ -382,14 +910,58 @@ function F:ShowGroupIconPreview(kind,count)
     return visible
 end
 
+local previewFrameClickHooks=setmetatable({},{__mode="k"})
+
+local function hookPreviewFrameClick(frame,kind)
+    if InCombatLockdown() then return end
+    local hooks=previewFrameClickHooks[frame]
+    if not hooks then
+        hooks={}
+        previewFrameClickHooks[frame]=hooks
+    end
+    hooks.kind=kind
+    local function selectFrame()
+        if not F.testUI then return end
+        local selectedKind=hooks.kind
+
+
+        C_Timer.After(0,function()
+            local window=F.options and F.options.iconOptions
+            if window then window:SelectPreviewFrame(selectedKind) end
+            F:QueueCombatFrameTabSelection(frame,selectedKind)
+        end)
+    end
+    if not hooks.frame then
+        frame:HookScript("OnMouseUp",function(_,button)
+            if button=="LeftButton" then selectFrame() end
+        end)
+        hooks.frame=true
+    end
+    local overlay=F.overlays and F.overlays[frame]
+    if overlay then
+        for _,button in ipairs({overlay.click,overlay.modifierClick}) do
+            if button and not hooks[button] then
+                button:HookScript("PostClick",function(_,mouse,down)
+                    if mouse=="LeftButton" and not down then selectFrame() end
+                end)
+                hooks[button]=true
+            end
+        end
+    end
+end
+
 function F:RefreshTestUI(excludedNameplate)
     if not self.testUI then return end
     self.previews = self.previews or {}
-    for _, preview in pairs(self.previews) do preview:Hide() end
+    local retainedPopover=self.modifierLayoutPopover
+    local retainedHandle=retainedPopover and retainedPopover:IsShown() and retainedPopover.handle
+    for _, preview in pairs(self.previews) do preview:SetScript("OnUpdate",nil);preview:Hide() end
     local window=self.options.iconOptions
     local canDrag=window and window:IsShown() and not InCombatLockdown()
     local combatRows={}
     local drPreview=F.testMode=="dr"
+    local selected=window and window:IsShown() and window.kind
+    local modifierPreviewKinds={}
     local function draw(frame,kind,unit,isSample)
         local isSelf=kind=="self" or (not isSample and kind~="target" and kind~="focus" and F:IsSelf(unit))
         local scope=(kind=="raidParty" and "party") or (isSelf and "self") or kind
@@ -398,13 +970,36 @@ function F:RefreshTestUI(excludedNameplate)
             row=CreateFrame("Frame",nil,UIParent); row:SetFrameStrata("MEDIUM"); row:SetFrameLevel(1); row:EnableMouse(false)
             row.squares={}; self.previews[frame]=row
         end
+
+
+        local scale=self:ModifierPortraitScale(frame,UIParent)
+        if row:GetScale()~=scale then row:SetScale(scale) end
+        row.isPreviewRow=true
+        if not drPreview then
+
+
+
+
+            local strata=(kind=="target" or kind=="focus") and "HIGH" or frame:GetFrameStrata()
+            local level=frame:GetFrameLevel()+205
+            if row:GetFrameStrata()~=strata then row:SetFrameStrata(strata) end
+            if row:GetFrameLevel()~=level then row:SetFrameLevel(level) end
+        end
         local layoutKind=drPreview and F.drLayoutKinds[kind] or kind
         row.previewKind=layoutKind
+        if canDrag then hookPreviewFrameClick(frame,layoutKind) end
         row:Show()
+        if row.modifierHandles then
+            for _,handle in pairs(row.modifierHandles) do handle:Hide() end
+        end
         local context=(kind=="target" or kind=="focus") and kind or scope
         local displayed={}
-        local function icon(key,itemID,itemIndex,creation,spellID,weaponSlot,candidate)
-            local index=#displayed+1
+        local modifierCandidates={}
+        local allocated=0
+        local queueTotal,queueArtwork=0,nil
+        local function icon(key,itemID,itemIndex,creation,spellID,weaponSlot,candidate,queuePreview)
+            allocated=allocated+1
+            local index=allocated
             local square=row.squares[index]
             if not square then
                 square=CreateFrame("Frame",nil,row);square:EnableMouse(false)
@@ -420,6 +1015,9 @@ function F:RefreshTestUI(excludedNameplate)
             local entry=F.spells[key]or F.abilityFamilies[key]
             local _,id
             if entry then _,id=F:LearnedSpell(entry.ids)end
+            square.isQueueButton=queuePreview==true
+            square.isBagCollapseButton=false
+            square.queuedPreview=false
             square.buffKey,square.customItem,square.itemIndex=key,itemID,itemIndex
             square.buffUnit=unit;square.buffSpellID=spellID or id or(entry and entry.ids[1])
             square.poison=entry and entry.kind=="poison"and weaponSlot~=nil
@@ -428,11 +1026,26 @@ function F:RefreshTestUI(excludedNameplate)
             square.combatOnly=candidate~=nil
             square.outOfCombat=candidate and candidate.outOfCombat==true or false
             square.combatPosition=candidate and candidate.combatPosition
+            square.combatModifier=candidate and candidate.combatModifier
+            square.rankBadge=candidate and candidate.rankBadge
             square.pet=candidate and candidate.pet;square.petSlot=candidate and candidate.petSlot;square.petBank=candidate and candidate.petBank
             square.castFeedbackSource={spellID=spellID,itemID=itemID};square.castFeedbackIDs=nil;square.cooldownGeneration=nil
             F:PaintIcon(square,square.buffSpellID,itemID,creation)
+            square.text:SetText(queuePreview and ""
+                or (square.rankBadge and ("R"..square.rankBadge)) or "")
             F:TintPreviewIcon(square.previewTint,F.testMode=="combat" or square.outOfCombat,drPreview)
-            square:Show();displayed[index]=square
+            square:Show();displayed[#displayed+1]=square
+        end
+        local function buffIcon(key,itemID,itemIndex,creation,spellID,weaponSlot,queued)
+            if queued then
+                queueTotal=queueTotal+1
+                if not queueArtwork then
+                    queueArtwork={key=key,itemID=itemID,itemIndex=itemIndex,creation=creation,
+                        spellID=spellID,weaponSlot=weaponSlot}
+                end
+            end
+            icon(key,itemID,itemIndex,creation,spellID,weaponSlot)
+            displayed[#displayed].queuedPreview=not not queued
         end
         local choice=F.options.combatProfiles and F.options.combatProfiles[kind]or 'friendly'
         local hasProfiles=kind=="target" or kind=="focus"
@@ -443,54 +1056,127 @@ function F:RefreshTestUI(excludedNameplate)
                 candidates=F:FrameOutOfCombatCandidates(unit,kind,candidates,nil,selectedProfile)
             end
             for _,candidate in ipairs(candidates) do
-                if not candidate.allowDead or candidate.combatRes then
+                if candidate.combatModifier and not modifierCandidates[candidate.combatModifier] then
+                    modifierCandidates[candidate.combatModifier]=candidate
+                end
+                if not candidate.combatModifier and (not candidate.allowDead or candidate.combatRes) then
                     icon(candidate.key,candidate.itemID,candidate.itemIndex,candidate.creation,candidate.spellID,candidate.weaponSlot,candidate)
                 end
             end
+            return #candidates
         end
         if drPreview then
             local spells=F.drPreviewSpells[F.class] or {}
             for index=1,3 do icon(nil,nil,nil,false,spells[index]) end
         elseif F.testMode=="combat" or F.db.combatClicks then
-            drawCombatProfile(profile)
-            if hasProfiles and #displayed==0 then
+            local configured=drawCombatProfile(profile)
+            if hasProfiles and configured==0 then
                 drawCombatProfile(profile==kind and kind.."Friendly" or kind)
             end
         end
+        local collapsePreviewQueue=false
         if F.testMode=="buffs" then
             for _,key in ipairs(F.db.priority)do
                 local entry=F.spells[key]
                 local keep=context~="target"and context~="focus"and isSelf and F:KeepsEntry(entry)
                 if F:BuffRowEnabled(key)and(F:PreviewBuffEnabled(entry,scope)or keep)then
                     if entry.kind=="items"then
-                        for index,item in ipairs(F.db.items)do if item.enabled and item.buffVisible and item[scope]then icon(key,item.id,index)end end
+                        for index,item in ipairs(F.db.items)do
+                            if item.enabled and item.buffVisible and item[scope]then
+                                buffIcon(key,item.id,index,nil,nil,nil,item.queue
+                                    or (F.db.bypassEnabled and item.prioritySelected))
+                            end
+                        end
                     elseif F:BuffAvailable(entry)then
                         if keep and not F:PreviewBuffEnabled(entry,scope)then
                             if entry.buffStockOnly then
                                 local candidate=F:CandidateForEntry(entry,unit,context)
-                                if candidate then icon(key,nil,nil,true,candidate.spellID) end
+                                if candidate then
+                                    local queued=(candidate.queue and F.db.standardQueue[key]~=false)
+                                        or (F.db.bypassEnabled and F.db.priorityBuffs[key] and not entry.manual)
+                                    buffIcon(key,nil,nil,true,candidate.spellID,nil,queued)
+                                end
                             else
-                                local _,id=F:LearnedSpell(entry.ids);icon(key,nil,nil,true,id)
+                                local candidate=F:CreatedItemCandidate(entry,true,true)
+                                if candidate then
+                                    local queued=(candidate.queue and F.db.standardQueue[key]~=false)
+                                        or (F.db.bypassEnabled and F.db.priorityBuffs[key] and not entry.manual)
+                                    buffIcon(key,nil,nil,true,candidate.spellID,nil,queued)
+                                end
                             end
                         else
                             local candidate=F:BuffCandidate(entry,unit,true)
-                            if candidate then icon(key,candidate.itemID,nil,candidate.creation,candidate.spellID,candidate.weaponSlot)
+                            if candidate then
+                                local queued=(candidate.queue and F.db.standardQueue[key]~=false)
+                                    or (F.db.bypassEnabled and F.db.priorityBuffs[key] and not entry.manual)
+                                buffIcon(key,candidate.itemID,nil,candidate.creation,candidate.spellID,candidate.weaponSlot,queued)
                             elseif entry.kind~="poison"and entry.kind~="soul"then icon(key)end
                         end
                     end
                 end
+            end
+            local wrap=F:FrameLayout(frame,layoutKind,F.testMode).wrap
+            local iconLimit=F:BuffIconLimit(layoutKind,wrap)
+            if F.db.collapseBagItems or (iconLimit and #displayed>iconLimit) then
+                local first,count
+                for index,square in ipairs(displayed) do
+                    if square.buffKey=="items" then
+                        first=first or index
+                        count=(count or 0)+1
+                    end
+                end
+                if count and count>1 then
+                    for index=#displayed,1,-1 do
+                        if displayed[index].buffKey=="items" then table.remove(displayed,index) end
+                    end
+                    icon("items",nil,nil,nil,nil,nil,nil,true)
+                    local collapsed=table.remove(displayed)
+                    collapsed.isBagCollapseButton=true
+                    collapsed.texture:SetTexture(F.itemsIcon)
+                    collapsed.text:SetText(tostring(count))
+                    table.insert(displayed,first,collapsed)
+                end
+            end
+            local hiddenQueue=0
+            if F.db.collapseBuffQueue and wrap and wrap>0 and queueTotal>0 and queueArtwork then
+                local kept,hidden
+                kept,hidden,hiddenQueue=F:CollapseQueueIcons(displayed,F:BuffIconLimit(layoutKind,wrap),"queuedPreview")
+                displayed=kept
+            end
+            collapsePreviewQueue=hiddenQueue>0
+            if collapsePreviewQueue then
+                icon(queueArtwork.key,queueArtwork.itemID,queueArtwork.itemIndex,queueArtwork.creation,
+                    queueArtwork.spellID,queueArtwork.weaponSlot,nil,true)
+                displayed[#displayed].text:SetText(tostring(hiddenQueue))
             end
         end
         row.sampleOnly=#displayed==0
         if row.sampleOnly then
             for index=1,3 do icon(nil) end
         end
-        if not drPreview and window and window.wrapPreviewKind==layoutKind then
-            for index=#displayed+1,12 do icon(nil) end
+        if not drPreview and not collapsePreviewQueue and window and window.wrapPreviewKind==layoutKind then
+            local previewCount=F.testMode=="buffs" and F:BuffIconLimit(layoutKind,
+                F:FrameLayout(frame,layoutKind,F.testMode).wrap) or 12
+            for index=#displayed+1,math.min(previewCount or 12,12) do icon(nil) end
         end
         row.previewMode=F.testMode
-        for index=#displayed+1,#row.squares do row.squares[index]:Hide()end
-        F:LayoutIndicators(row,frame,isSelf,displayed,layoutKind)
+        local visible={}
+        for _,square in ipairs(displayed) do visible[square]=true end
+        for _,square in ipairs(row.squares) do if not visible[square] then square:Hide() end end
+        F:LayoutIndicators(row,frame,isSelf,displayed,layoutKind,F.testMode)
+        if not drPreview and (kind=="target" or kind=="focus") then
+
+
+
+            for _,square in ipairs(displayed) do
+                square:SetFrameStrata("HIGH")
+                square:SetFrameLevel(row:GetFrameLevel()+1)
+            end
+        end
+        if canDrag and not drPreview and selected==layoutKind and not modifierPreviewKinds[layoutKind] then
+            self:ShowModifierPlacementPreview(row,frame,layoutKind,F.testMode,modifierCandidates)
+            modifierPreviewKinds[layoutKind]=true
+        end
         for _,square in ipairs(displayed)do
             if square.customItem then F:UpdateCustomItemVisual(square)end
             local alpha=not row.sampleOnly and F.testMode=="combat" and F.db.combatOpacity/100 or 1
@@ -510,7 +1196,6 @@ function F:RefreshTestUI(excludedNameplate)
     end
     local drawn,kinds = {},{}
     if window and window:IsShown() then window:SyncModes() end
-    local selected=window and window:IsShown() and window.kind
     local previewNameplate=drPreview and selected and self.db.drNameplates
     watchNameplatePreview(previewNameplate)
     self.nameplatePreviewFrame,self.nameplatePreviewUnit=nil,nil
@@ -568,4 +1253,7 @@ function F:RefreshTestUI(excludedNameplate)
     end
     self.frameIconPreviewKinds=kinds
     if self.options.iconOptions then self.options.iconOptions:UpdatePreviewStatus(kinds) end
+    if retainedHandle and retainedHandle:IsVisible() and retainedHandle.previewMode==self.testMode then
+        self:ShowModifierLayoutPopover(retainedHandle)
+    else self:HideModifierLayoutPopover() end
 end

@@ -20,7 +20,7 @@ function F:PoisonItem(entry)
         end
     end
     if carried then return carried,false end
-                                                                                
+
     for index,id in ipairs(entry.ids) do
         local _,learned=self:LearnedSpell({id})
         if learned then return entry.poisonItems[index],false end
@@ -53,7 +53,7 @@ function F:SetPoisonHand(key,hand)
     local entry=self.spells[key]
     if InCombatLockdown() or not entry or entry.kind~="poison" or not self:BuffAvailable(entry) then return end
     if hand~="main" and hand~="off" and hand~="both" then hand=nil end
-                                                                             
+
     self.db.poisonHands[key]=hand
     self:Refresh()
 end

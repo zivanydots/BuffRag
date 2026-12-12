@@ -17,6 +17,16 @@ function F:CreateCombatCooldown(button)
     if cooldown.SetDrawEdge then cooldown:SetDrawEdge(true)end
     if cooldown.SetDrawBling then cooldown:SetDrawBling(false)end
     if cooldown.SetHideCountdownNumbers then cooldown:SetHideCountdownNumbers(false)end
+
+
+    if button.portraitModifier and cooldown.SetCountdownFont then
+        pcall(cooldown.SetCountdownFont,cooldown,"GameFontHighlightOutline")
+    end
+
+    if (button.isModifierPreview or button.isModifierCastHold) and cooldown.GetCountdownFontString then
+        local ok,number=pcall(cooldown.GetCountdownFontString,cooldown)
+        if ok and number and number.SetTextColor then pcall(number.SetTextColor,number,1,1,1) end
+    end
     button.cooldown=cooldown
 end
 function F:UpdateCombatCooldown(button,preview)
@@ -24,19 +34,54 @@ function F:UpdateCombatCooldown(button,preview)
     if not cooldown then return end
     if button.cooldownGeneration==(self.cooldownGeneration or 0)then return end
     button.cooldownGeneration=self.cooldownGeneration or 0
+    button.castTimerPending=false
+    if button.isModifierCastHold and cooldown.SetMinimumCountdownDuration then
+
+
+        local casting=button.activeCastGUID and self.db and self.db.combatCastTimeFeedback~=false
+        pcall(cooldown.SetMinimumCountdownDuration,cooldown,casting and 0 or 2000)
+    end
+    local badge=button.selfCastBadge
+    local badgeCooldown=badge and badge.ownerHold==button and badge.cooldown
+    if badgeCooldown and badgeCooldown.Clear then pcall(badgeCooldown.Clear,badgeCooldown) end
     local source=button.castFeedbackSource or {}
     if (not button.combatOnly and not source.itemID)
         or (button.combatOnly and not InCombatLockdown()and not preview and not button.cleanupOnly and not button.outOfCombat)then
         if cooldown.Clear then pcall(cooldown.Clear,cooldown)end
         return
     end
-    if button.activeCastGUID then
+    if button.activeCastGUID and self.db and self.db.combatCastTimeFeedback~=false then
+        local unit=button.pet and "pet" or "player"
         local fn=button.activeChannel and UnitChannelDuration or UnitCastingDuration
         if fn and cooldown.SetCooldownFromDurationObject then
-                                                                               
-            local ok=pcall(function()cooldown:SetCooldownFromDurationObject(fn(button.pet and "pet"or "player"))end)
-            if ok then return end
+
+
+            local ok,duration=pcall(fn,unit)
+            if ok and (not public(duration) or duration~=nil) then
+                local mainSet=pcall(cooldown.SetCooldownFromDurationObject,cooldown,duration)
+                local badgeSet=badgeCooldown and badgeCooldown.SetCooldownFromDurationObject
+                    and pcall(badgeCooldown.SetCooldownFromDurationObject,badgeCooldown,duration)
+                if mainSet or badgeSet then return end
+            end
         end
+        local info=button.activeChannel and UnitChannelInfo or UnitCastingInfo
+        if info then
+            local ok,_,_,_,startMs,endMs=pcall(info,unit)
+            if ok and public(startMs) and public(endMs) and type(startMs)=="number"
+                and type(endMs)=="number" and startMs>=0 and endMs>startMs
+                and endMs<math.huge then
+                local start,duration=startMs/1000,(endMs-startMs)/1000
+                local mainSet=pcall(cooldown.SetCooldown,cooldown,start,duration)
+                local badgeSet=badgeCooldown and pcall(badgeCooldown.SetCooldown,badgeCooldown,start,duration)
+                if mainSet or badgeSet then return end
+            end
+        end
+
+
+        button.castTimerPending=true
+        button.cooldownGeneration=nil
+        if cooldown.Clear then pcall(cooldown.Clear,cooldown)end
+        return
     end
     if button.pet and self:PetSpellSlotMatches(button)and C_SpellBook.GetSpellBookItemCooldownDuration and cooldown.SetCooldownFromDurationObject then
         local ok=pcall(function()cooldown:SetCooldownFromDurationObject(C_SpellBook.GetSpellBookItemCooldownDuration(button.petSlot,button.petBank))end)
@@ -44,7 +89,7 @@ function F:UpdateCombatCooldown(button,preview)
     end
     if source.itemID and C_Item.GetItemCooldown then
         local ok,start,duration=pcall(C_Item.GetItemCooldown,source.itemID)
-                                                                                    
+
         if ok and (not public(duration)or(type(duration)=="number"and duration>0))then
             if pcall(cooldown.SetCooldown,cooldown,start,duration)then return end
         end

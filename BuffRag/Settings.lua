@@ -1,5 +1,5 @@
 local _, F = ...
-local globalOptionKeys={'frameModifier','priorityModifier','bypassEnabled','queueGlow','showSelfIconsInGroup','combatClicks','combatOpacity','combatFeedback',
+local globalOptionKeys={'bypassEnabled','collapseBuffQueue','queueGlow','showSelfIconsInGroup','combatClicks','combatOpacity','combatFeedback','combatCastTimeFeedback',
     'combatIncludeBuffs','minimapEnabled','windowZoom','windowScale','drEnabled','drEstimates','drOpacity'}
 function F:CopySettings(source)
     local copy = {}
@@ -14,7 +14,9 @@ local placementKeys={'grow','selfGrow','raidPartyGrow','raidGrow','targetGrow','
     'drTargetPlacement','drTargetAlign','drTargetGap','drTargetGrow','drFocusPlacement','drFocusAlign','drFocusGap','drFocusGrow',
     'drNameplatePlacement','drNameplateAlign','drNameplateGap','drNameplateGrow'}
 local iconKeys={'linkIconSizes','linkRaidIconSize','size','offset','iconVertical','selfSize','selfOffset','selfIconVertical','spacing',
+    'combatSelfSize','combatPartySize','combatRaidPartySize','combatRaidSize','combatTargetSize','combatFocusSize',
     'wrap','selfWrap','raidPartyWrap','raidWrap','targetWrap','focusWrap',
+    'collapseSecondRow','selfCollapseSecondRow','raidPartyCollapseSecondRow','raidCollapseSecondRow','targetCollapseSecondRow','focusCollapseSecondRow',
     'wrapDirection','selfWrapDirection','raidPartyWrapDirection','raidWrapDirection','targetWrapDirection','focusWrapDirection',
     'raidPartySize','raidPartyOffset','raidPartyIconVertical','raidSize','raidOffset','raidIconVertical',
     'targetSize','targetOffset','targetIconVertical','focusSize','focusOffset','focusIconVertical',
@@ -25,6 +27,8 @@ function F:CopyFrameIconOptions(source,destination)
     for _,keys in ipairs(frameIconKeys) do
         for _,key in ipairs(keys) do destination[key]=source[key] end
     end
+    destination.modifierIconPositions=self:CopySettings(source.modifierIconPositions or {})
+    destination.modifierPreviewLayouts=self:CopySettings(source.modifierPreviewLayouts or {})
 end
 function F:ResetHelp()
     local tab=self.options and self.options.selectedTab or 1
@@ -56,8 +60,8 @@ function F:ResetDisplayedDefaults(global,settingsOnly)
         if entry.keepKey then self.db.keepCreated[entry.keepKey]=fresh.keepCreated[entry.keepKey]end
     end
     if global then
-                                                                           
-                                                             
+
+
         fresh.knownPoisons=self:CopySettings(self.db.knownPoisons or {})
         for key,row in pairs(self.db.combatRows or {})do
             if row.petIDs then fresh.combatRows[key]={petIDs=self:CopySettings(row.petIDs),
@@ -68,7 +72,7 @@ function F:ResetDisplayedDefaults(global,settingsOnly)
     elseif settingsOnly then
         for _,key in ipairs(globalOptionKeys) do copy(key) end
     elseif tab==1 then
-        for _,key in ipairs({'priority','selfPriority','targetScopes','buffs','priorityBuffs','standardQueue','buffEnabled','reapplyEarly','itemsEnabled','poisonHands'})do copy(key)end
+        for _,key in ipairs({'priority','selfPriority','targetScopes','buffs','priorityBuffs','standardQueue','buffEnabled','collapseBagItems','reapplyEarly','itemsEnabled','poisonHands'})do copy(key)end
         for _,entry in ipairs(self.catalogue)do keep(entry)end
     elseif tab==2 then
         copy('items');copy('itemsEnabled')
@@ -76,6 +80,7 @@ function F:ResetDisplayedDefaults(global,settingsOnly)
     elseif tab==3 then
         if not self.db.combatClicks then self:Print('Enable combat mode to reset the displayed frame/profile.');return end
         local scope=self:CombatScope()
+        if self.db.combatClickSlots then self.db.combatClickSlots[scope]=nil end
         local visible,sorted={},{}
         for _,row in ipairs(self:CombatDisplayRows(scope,true))do
             if row.group then
@@ -137,6 +142,8 @@ function F:UpdateSaveButton()
             end
             if changed then break end
         end
+        if not changed then changed=not equal(self.db.modifierIconPositions or {},BuffRagDB.modifierIconPositions or {}) end
+        if not changed then changed=not equal(self.db.modifierPreviewLayouts or {},BuffRagDB.modifierPreviewLayouts or {}) end
         window.save:SetEnabled(changed and not InCombatLockdown())
     end
 end
@@ -187,6 +194,7 @@ function F:FinishOptions(save)
     if self.savePrompt then self.savePrompt:Hide() end
     self.options:Hide()
     self:Refresh()
+    self:CheckSavedSelfCastConflict()
 end
 function F:SetupOptionsCloseAction(button,approve)
     button:RegisterForClicks("LeftButtonUp")

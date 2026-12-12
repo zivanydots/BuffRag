@@ -3,8 +3,8 @@ local scopes={'self','party','raid','target','focus'}
 local queueAction='CLICK BuffRagActivateButton:LeftButton'
 
 function F:ItemKeyScopeAvailable(entry,scope)
-    if not entry or not self.db.itemsEnabled or not entry.enabled or not entry[scope]
-        or not (entry.buffVisible or (entry.combat and self.db.combatClicks)) then return false end
+    if not entry or not entry.enabled or not entry[scope]
+        or not ((entry.buffVisible and self.db.itemsEnabled) or (entry.combat and self.db.combatClicks)) then return false end
     local use=self:ItemCategory(entry).useOn
     if use=='self' or use=='mainhand' or use=='offhand' then return scope=='self' end
     if use=='enemy' then return scope=='target' or scope=='focus' end
@@ -80,7 +80,8 @@ end
 
 function F:ItemKeyMacro(entry,scope)
     local combat=entry.combat and self.db.combatClicks
-    local mode=entry.buffVisible and (combat and '' or 'nocombat,') or 'combat,'
+    local buff=entry.buffVisible and self.db.itemsEnabled
+    local mode=buff and (combat and '' or 'nocombat,') or 'combat,'
     local use=self:ItemCategory(entry).useOn
     if use=='mainhand' or use=='offhand' then
         local condition='['..mode..'@player,help,nodead]'

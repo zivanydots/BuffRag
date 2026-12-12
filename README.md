@@ -22,24 +22,21 @@ Enable the buffs you want, choose which frames show each icon, and drag rows or 
 
 When grouped, Buff Rag hides icons beside your Self frame if your visible Party or Raid frame already shows them. Frame clicks and keybindings continue to work. Turn on **Show Self frame icons while grouped** under **Global Settings → General** to display both sets.
 
-- **Queue** runs through selected entries in order. Hold **SHIFT** by default and left-click the unit frame.
+- **Queue** runs through selected entries in order. Left-click the queue icon beside a unit frame to cast the next eligible buff or use the next item. Its number shows how many entries are queued for that frame.
 - **Reapply early** can return an active buff to Buff Mode before it expires. Choose Off or 1–5 minutes for each eligible spell. The icon can then be clicked or used by its queue.
-- **Bypass Q** is off by default. Enable it under **Global Settings → Buff Mode** to show the extra column in Buff Mode and Bag Items. Hold **CTRL** by default and left-click a frame to run only Bypass Q entries in list order, skipping the standard queue.
+- **Bypass Q** is off by default. Enable it under **Global Settings → Buff Mode** to show the extra column in Buff Mode and Bag Items. Right-click the queue icon to run only Bypass Q entries in list order, skipping the standard queue.
+- **Collapse queued icons** is on by default under **Global Settings → Buff Mode**. When icons exceed the frame's limit, Bag Items combine into one bag icon first. If more space is needed and queue collapse is on, a numbered queue icon replaces the last visible slot and runs the normal queue. Middle-clicking a friendly frame still runs its queue. Other manual icons stay visible. In **Configure Frame Icons → Buff Mode**, **Use additional row before collapse** is on by default, allowing up to twice **Icons per row**. Turn it off to collapse after one row.
+- The **Bag Items** row's **Queue** checkbox switches all Bag Items in Buff Mode on or off. The optional **One icon** checkbox keeps the bag icon visible even when only one item currently qualifies for that frame. Left-click the bag icon for the next queued Bag Item; right-click to open a short list of enabled items, including those set to manual use. Click an item in the list to use it on that frame's unit. The number shows how many items are available. Neither click changes the frame's middle-click buff queue or Combat Mode items.
 - **Manual casting** works by clicking an available icon. Leave the queue boxes clear for actions you only want to use this way.
-- **Self-buff shortcut** applies the next eligible Queue entry to your own character. Set it under **Global Settings → Buff Mode**, where you can also change the frame-click modifiers.
+- **Self-buff shortcut** applies the next eligible Queue entry to your own character. Set it under **Global Settings → Buff Mode**.
 
 Frame clicks check the recipient's range when you click. The queues prefer ready actions, and WoW reports missing mana or reagents if it attempts a blocked spell.
 
 A Paladin can show several blessings on raid frames, keep them out of both queues and click the blessing assigned to them. A Rogue can choose which hand to poison. A Warlock can queue creation and application of a weapon stone, or put Soulstone in Bypass Q for quick access. Tick **Keep in bag** for Soulstone so your clutch save starts with a stone in your bag.
 
+Warlocks who know **Demonic Sacrifice** can enable it on the Self frame in Buff Mode. Buff Rag offers it while a living demon is summoned and none of its sacrifice effects is active. It is optional because casting it consumes the demon. Existing Combat Mode assignments for Demonic Sacrifice are preserved.
+
 ![Buff Mode showing Warlock buff order, frame selection and Keep in bag](BuffRag%20v0.2.35%20Screenshots/buff-mode-order-and-targets.png)
-
-<details>
-<summary>See Buff Mode settings and the self-buff shortcut</summary>
-
-![Global Settings showing the standard queue modifier, optional Bypass Q and the self-buff shortcut](BuffRag%20v0.2.35%20Screenshots/global-settings-buff-mode.png)
-
-</details>
 
 ## Bag Items
 
@@ -60,7 +57,7 @@ With Combat Mode enabled, tick **Enable in Combat Mode** for items you want to u
 
 ## Combat Mode and Post-combat
 
-Click **Enable Combat Mode** in the overview or under **Global Settings → Combat Mode**. Combat Mode keeps your configured actions visible during combat so you can choose when to cast. Select Self, Party, Raid, Target or Focus in the configuration table. Target and Focus have separate Friendly and Enemy profiles.
+Click **Enable Combat Mode** in the overview or under **Global Settings → Combat Mode**. Combat Mode makes your configured actions available during combat. Direct-click icons stay beside their frames; assigned modifier actions appear when you hold their modifier over a frame. Select Self, Party, Raid, Target or Focus in the configuration table, or click a unit frame while this Combat Mode tab is open to select its settings. Target and Focus have separate Friendly and Enemy profiles. Choose how many mouse buttons to configure, from two through six. The click grid assigns a separate action or spell rank to Shift, Ctrl, and Alt with each button; **Unassigned** keeps the frame's ordinary click behavior. A specifically chosen rank shows its number on the modifier icon by default; its assignment menu can turn that label off.
 
 Combat Mode also works in duels. An attackable duel opponent uses the Enemy profile for Target and Focus.
 
@@ -69,13 +66,15 @@ If the separate Trink addon is enabled, an equipped on-use trinket with a suppor
 ![Combat Mode overview with casting, bag item, preview and dispel examples](BuffRag%20v0.2.35%20Screenshots/combat-mode-disabled-overview.png)
 
 - Use **Copy from...** to copy settings and order for abilities shared with another profile. Friendly profiles copy from each other, and Enemy Target and Enemy Focus copy from each other. Keybinds stay with their original frame.
-- Assign **SHIFT**, **CTRL** or **ALT** to the top three slots for that frame. Hold the modifier and left-click the frame to cast. Click any displayed icon to cast it directly.
+- Assign **SHIFT**, **CTRL** or **ALT** in the click grid for that frame. Hold an assigned modifier and hover the unit frame to show that action as one icon while the usual icons hide. On Self, Target, Focus and standard Party frames, the spell icon fills the portrait; raid-style Party and Raid frames use the configured modifier position. Click the assigned mouse button on the frame to cast it. Every spell offered in the click grid is also available below it as an optional direct-click button with its own rank. Friendly frame tabs offer friendly spells; Enemy Target and Focus offer harmful spells. Buff Mode abilities appear there when **Include Buff Mode abilities** is enabled.
 - Choose **Icon only** for additional abilities. On Friendly and Enemy **Target** and **Focus**, click **Set key** and press a key or combination such as **SHIFT+4**. If WoW already uses the shortcut, Buff Rag warns you. Enter the shortcut again to confirm the change, then click **Save** to apply it. Right-click an assigned key to clear it.
-- Tick **Enable in Buff Mode** on an enabled ability to keep it available before your buff icons. Try it for an opener such as a Mage's Polymorph or a Warlock's Fear. Modifiers assigned to buff queues keep running those queues in Buff Mode. An **Icon only** Target or Focus ability can use its assigned key here too.
+- SHIFT, CTRL and ALT frame actions are always available in Buff Mode as well as Combat Mode. Their single-action preview follows the same frame modifier in either mode. For an **Icon only** action, tick **Enable in Buff Mode** if you also want it outside combat; an opener such as a Mage's Polymorph or a Warlock's Fear can use this option. The queue icon runs buffs separately, and an **Icon only** Target or Focus ability can use its assigned key in Buff Mode too.
 - Creature-specific actions hide in Buff Mode and dim during combat when the selected creature type is incompatible. For example, both Banish and Subjugate Demon show on a demon, and only Banish shows on an elemental. If WoW restricts the creature type, the action keeps its usual appearance.
 - During combat, player and pet dispel icons show a symbol when they can remove a matching effect. Friendly casts look for harmful effects and enemy casts look for beneficial effects. A Hunter's Tranquilizing Shot shows the Enrage symbol when an enemy is enraged.
 - **Post-combat** makes configured dispels available on friendly frames when needed. To set up resurrection, enable its **Dead only** row for Party, Raid, Friendly Target or Friendly Focus. It appears when that unit is dead. Druid Rebirth can also appear during combat.
-- Optional **cast-result overlays** in Global Settings show a green tick for a completed cast and a red cross for a failed or interrupted cast. Both marks fade over one global cooldown.
+- **Show cast feedback** in Global Settings → Combat Mode adds a green tick for a completed cast or a red cross for a failed or interrupted cast. Both marks fade over one global cooldown. **Show cast time feedback** adds a countdown during a cast, including pushback updates. On the Self frame, the countdown and result mark use a neutral badge in the character level circle's position while the spell icon fills the portrait. Turn off the countdown separately if you prefer the result marks alone.
+
+If a modifier assigned to another player's frame is also WoW's **Self Cast Key**, WoW may cast that spell on you instead. Buff Rag warns you about this conflict whenever you open its settings while it remains unresolved. Choose **Disable Self Cast Key** in the warning, or open **WoW Options → Gameplay → Combat** and set **Self Cast Key** to **None**. **Auto Self Cast** can remain enabled.
 
 For example, assign a pet interrupt to CTRL on Enemy Target, bind Fear to a key so it is ready before the pull, or put a Priest's most-used heals on raid-frame modifiers.
 
@@ -90,9 +89,9 @@ For example, assign a pet interrupt to CTRL on Enemy Target, bind Fear to a key 
 
 ## Place your icons
 
-Click **Configure Frame Icons** and select a frame tab or click a visible preview icon to select its frame. The window initially opens to the right of Buff Rag, leaving the frame previews visible; move it anywhere you like and it will reopen there. Set the anchor, growth direction, size and **Icons per row**, then drag any preview icon to position its stack. The position sliders update as you drag. Icon stacks wrap after six icons by default; set Icons per row to zero for one continuous row. Use **Additional rows** to put wrapped icons Above, Below or Centered around the original row. When you adjust either wrapping control, question mark icons fill the selected frame's preview to 12 icons so you can see how extra rows will look. Each frame type has its own wrap settings. Use the Standard or Raid Style preview for Party frames.
+Click **Configure Frame Icons** and drag a preview icon to place its stack. Click a unit frame or drag a preview icon to select that frame's tab. Preview icons follow each unit frame's scale. Dragging snaps the stack to a side or the center and adjusts its anchor and growth direction. You can still fine-tune the anchor, direction, icon size, **Icons per row** and **Additional row position**. The window initially opens to the right of Buff Rag, leaving the frame previews visible; move it anywhere you like and it will reopen there. Icon stacks wrap after six icons by default; set Icons per row to zero for one continuous row. **Use additional row before collapse** controls whether queued Buff Mode icons fill a second row. **Additional row position** places that row Above, Below or Centered around the original row. When you adjust either wrapping control, question mark icons fill the selected frame's preview to 12 icons so you can see how the extra row will look. Each frame type has its own wrap settings. Use the Standard or Raid Style preview for Party frames.
 
-When Combat Mode is enabled, use the switch at the top to change previews. Blue icons show buffs. Orange icons show combat actions, including abilities opted into **Enable in Buff Mode** that appear before the blue buffs in the Buff Mode preview.
+When Combat Mode is enabled, use the switch at the top to change previews. Blue icons show buffs and the queue icon. Orange icons show directly clickable combat actions. Self, Target, Focus and standard Party modifier previews always stack over the portrait, cycling the spell icon and its SHIFT, CTRL or ALT label above it. Their placement and size follow the portrait. Raid-style Party and Raid modifier previews can be dragged; hover one to open **Modify icon layout** and choose **Separate**, **Row** or **Stack**. Row and Stack move together. Each modifier uses the same position in Buff Mode and Combat Mode, and a preview appears in Buff Mode only when its action is enabled there. During normal play, holding a modifier over a frame shows just that modifier's action.
 
 Click **Save** to keep your placement. **Reset** restores the icon settings from when you opened the window, and **Defaults** restores the original layout.
 
@@ -113,7 +112,7 @@ Open **Configure Frame Icons → DR** to enable Target, Focus and enemy Nameplat
 
 ## Get help
 
-Click **?** beside the collapse arrow and open **Debug Commands**. Use `/brag debug cast` after an unconfirmed cast. For a slowdown, run `/brag debug perf start`, reproduce the issue, then run `/brag debug perf print` outside combat to stop recording and copy the report.
+Click **?** beside the collapse arrow and open **Debug Commands**. Use `/brag debug cast` after an unconfirmed cast. For a slowdown, run `/brag debug perf start`, reproduce the issue, then run `/brag debug perf print` outside combat to stop recording and copy the report. To diagnose modifier hover behavior, run `/brag debug hover start [self|party|raid|target|focus]` before testing, then `/brag debug hover print` outside combat for a copyable trace.
 
 Buff Rag works with Blizzard unit frames. If an icon is missing, check the row is enabled for the selected frame and that you have the spell, pet or item available.
 

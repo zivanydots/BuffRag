@@ -1,5 +1,10 @@
 local _, F = ...
 local bindingAction="CLICK BuffRagActivateButton:LeftButton"
+function F:CaptureOptionsWheel(window)
+
+    window:EnableMouseWheel(true)
+    window:SetScript("OnMouseWheel",function() end)
+end
 function F:CreateFloatingOptions(name,width,height)
     local window=CreateFrame("Frame",name,UIParent,"BackdropTemplate,SecureHandlerStateTemplate")
     window:SetAttribute("_onstate-combat",[[if newstate=="combat" then self:Hide() end]])
@@ -32,6 +37,7 @@ function F:CreateFloatingOptions(name,width,height)
         region:SetScript("OnDragStop",function() self:StopMovingOrSizing();self:SavePosition() end)
     end
     window:MakeDraggable(window)
+    self:CaptureOptionsWheel(window)
     window:SetScript("OnHide",function() window:StopMovingOrSizing() end)
     self.floatingOptions=self.floatingOptions or {}
     self.floatingOptions[#self.floatingOptions+1]=window
@@ -196,23 +202,23 @@ function F:SaveOptionBindings()
     self.bindingDraft=nil
     return true
 end
-function F:CreateBindingControls(panel,page)
-    panel.keyboardHeading=F:AddOptionsHeading(page,"Self-buff shortcut",0,-174,464)
-    local description=F:AddOptionsText(page,"Press this shortcut to use the next eligible entry marked Queue on yourself.",0,-201,450)
-    local label=F:AddOptionsText(page,"",0,-229,450)
-    local status=F:AddOptionsText(page,"",0,-282,450)
+function F:CreateBindingControls(panel,page,top)
+    top=top or -174
+    panel.keyboardHeading=F:AddOptionsHeading(page,"Self-buff shortcut",0,top,464)
+    local description=F:AddOptionsText(page,"Press this shortcut to use the next eligible Queue entry on yourself.",0,top-27,450)
+    local label=F:AddOptionsText(page,"",0,top-55,450)
+    local status=F:AddOptionsText(page,"",0,top-108,450)
     local capture=CreateFrame("Button","BuffRagSetBinding",page,"UIPanelButtonTemplate")
-    capture:SetPoint("TOPLEFT",0,-250); capture:SetSize(145,26); capture:SetText("Set binding")
+    capture:SetPoint("TOPLEFT",0,top-76); capture:SetSize(145,26); capture:SetText("Set binding")
     capture:EnableKeyboard(false)
     local clear=CreateFrame("Button","BuffRagClearBinding",page,"UIPanelButtonTemplate")
-    clear:SetPoint("TOPLEFT",160,-250); clear:SetSize(145,26); clear:SetText("Clear bindings")
+    clear:SetPoint("TOPLEFT",160,top-76); clear:SetSize(145,26); clear:SetText("Clear bindings")
     function panel:UpdateBindingControl()
         local keys=F.bindingDraft and F.bindingDraft.keys or currentKeys()
         local labels={}
         for _,key in ipairs(keys) do labels[#labels+1]=GetBindingText and GetBindingText(key) or key end
         label:SetText("Current: "..(#labels>0 and table.concat(labels," / ") or "Not bound")..(F:BindingDirty() and " (unsaved)" or ""))
-        description:SetText("Press this shortcut to use the next eligible Queue entry on yourself."
-            ..(F:BypassModifier() and " Hold the Bypass Q modifier to use that queue." or ""))
+        description:SetText("Press this shortcut to use the next eligible Queue entry on yourself.")
         capture:SetEnabled(not InCombatLockdown()); clear:SetEnabled(not InCombatLockdown() and #keys>0)
     end
     function panel:CancelBindingCapture()

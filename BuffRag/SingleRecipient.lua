@@ -1,8 +1,8 @@
 local _, F = ...
 local function public(value) return not (issecretvalue and issecretvalue(value)) end
-                                                                             
-                                                                           
-                                                                      
+
+
+
 function F:RefreshSingleRecipientBuffs()
     self.singleRecipientBuffs=self.singleRecipientBuffs or {}
     for _,entry in ipairs(self.catalogue) do

@@ -108,6 +108,7 @@ function F:SwitchNamedProfile(name)
     self.db=self.editingOptions and self:CopySettings(settings) or settings
     self.combatBookDirty=true
     self:Refresh()
+    self:CheckSavedSelfCastConflict(true)
     local manager=self.options and self.options.profileManager
     if manager and manager:IsShown() then manager.active:SetText("Active profile: "..name) end
     self:Print("Active profile: "..name)
@@ -167,18 +168,20 @@ end
 local itemSchema={id="number",enabled="boolean",queue="boolean",self="boolean",party="boolean",raid="boolean",target="boolean",
     focus="boolean",combat="boolean",buffVisible="boolean",prioritySelected="boolean",buffMode="string",buffSpellID="number",buffName="string",
     useOn="string",cleanupRole="string",dispelReminders="boolean",cleanseOverride="boolean"}
-local frameSchema={enabled="boolean",outOfCombat="boolean",dispelReminders="boolean",rankID="number",keybind="string"}
+local frameSchema={enabled="boolean",outOfCombat="boolean",dispelReminders="boolean",rankID="number",showRankBadge="boolean",keybind="string"}
 
 local function sanitize(self,source)
     local result={class=self.class,schema=self.defaults.schema,combatMatrixVersion=1}
     for key,value in pairs(self.defaults) do
-        if not shared[key] and type(value)~="table" then result[key]=typed(source[key],type(value)) end
+        if not shared[key] and key~="frameModifier" and key~="priorityModifier" and type(value)~="table" then
+            result[key]=typed(source[key],type(value))
+        end
     end
-    local modifiers={shift=true,ctrl=true,alt=true,off=true}
-    if not modifiers[result.frameModifier] then result.frameModifier=nil end
-    if not modifiers[result.priorityModifier] then result.priorityModifier=nil end
     for _,key in ipairs({"combatOpacity","drOpacity"}) do
         if result[key] then result[key]=math.max(0,math.min(100,result[key])) end
+    end
+    if result.combatMouseButtons then
+        result.combatMouseButtons=math.max(2,math.min(6,math.floor(result.combatMouseButtons)))
     end
     for key,value in pairs(result) do
         if type(value)=="number" and key:lower():match("size$") then result[key]=math.max(10,math.min(60,value)) end
@@ -209,6 +212,29 @@ local function sanitize(self,source)
     result.combatRows,result.combatOrders={},{}
     for _,scope in ipairs(scopes) do
         if type(source.combatOrders)=="table" and source.combatOrders[scope] then result.combatOrders[scope]=order(source.combatOrders[scope]) end
+    end
+    result.combatClickSlots={}
+    for _,scope in ipairs(scopes) do
+        local sourceSlots=type(source.combatClickSlots)=="table" and source.combatClickSlots[scope]
+        if type(sourceSlots)=="table" then
+            local slots={}
+            for _,modifier in ipairs({"shift","ctrl","alt"}) do
+                for _,mouse in ipairs(self.combatMouseByIndex) do
+                    local binding=modifier.."-"..mouse
+                    local slot=sourceSlots[binding]
+                    if type(slot)=="table" then
+                        if slot.action=="target" or slot.action=="menu" then
+                            slots[binding]={action=slot.action}
+                        elseif slot.action=="spell" and type(slot.key)=="string" and #slot.key<=200 then
+                            slots[binding]={action="spell",key=slot.key,
+                                rankID=type(slot.rankID)=="number" and slot.rankID>0 and slot.rankID or nil}
+                            if slot.showRankBadge==false then slots[binding].showRankBadge=false end
+                        end
+                    end
+                end
+            end
+            result.combatClickSlots[scope]=slots
+        end
     end
     for key,row in pairs(type(source.combatRows)=="table" and source.combatRows or {}) do
         if type(key)=="string" and #key<=200 and type(row)=="table" then
@@ -321,6 +347,7 @@ function F:OpenProfileTransfer(importing)
                 F.bindingDraft=nil
                 F.combatBookDirty=true
                 F:Refresh()
+                F:CheckSavedSelfCastConflict(true)
                 F:Print("Settings imported into your draft. Click Save to keep them.")
                 window:Hide()
                 return

@@ -4,6 +4,7 @@ function F:SetCombatModeEnabled(enabled)
     if InCombatLockdown() then return end
     self.db.combatClicks=enabled==true
     self:Refresh()
+    self:CheckSavedSelfCastConflict(self.db.combatClicks)
 end
 
 function F:CreateGlobalSettings(panel)
@@ -60,36 +61,13 @@ function F:CreateGlobalSettings(panel)
             if InCombatLockdown() or (available and not available()) then return end
             if key=="combatClicks" then F:SetCombatModeEnabled(not not button:GetChecked());return end
             F.db[key]=not not button:GetChecked()
-            if key=="bypassEnabled" and F.db[key] and F.db.priorityModifier=="off" then F.db.priorityModifier="ctrl" end
             if key=="drEnabled" or key=="drEstimates" then
                 window:Sync();F:RefreshDR();F:UpdateSaveButton()
-            else F:Refresh() end
+            else
+                F:Refresh()
+            end
         end)
         return button
-    end
-    local function modifier(name,key,title,y,allowOff)
-        local label=text(buffs,title,0,y,222)
-        local control=CreateFrame("DropdownButton",name,buffs,"WowStyle1DropdownTemplate")
-        control:SetSize(204,24);control:SetPoint("TOPLEFT",4,y-17)
-        local choices={{"Shift","shift"},{"Ctrl","ctrl"},{"Alt","alt"}}
-        if allowOff then choices[#choices+1]={"Disabled","off"} end
-        local function available() return allowOff or F.db.bypassEnabled end
-        control:SetupMenu(function(_,root)
-            for _,choice in ipairs(choices) do
-                local value=choice[2]
-                root:CreateRadio(choice[1],function() return F.db[key]==value end,function()
-                    if InCombatLockdown() or not available() then return end
-                    F.db[key]=value;F:Refresh()
-                end)
-            end
-        end)
-        syncers[#syncers+1]=function()
-            for _,choice in ipairs(choices) do
-                if choice[2]==F.db[key] then control:SetDefaultText(choice[1]);break end
-            end
-            control:SetEnabled(available());label:SetAlpha(available() and 1 or .5)
-            if control.GenerateMenu then control:GenerateMenu() end
-        end
     end
     local function slider(page,title,key,min,max,x,y,available)
         local name="BuffRagSlider_"..key
@@ -114,21 +92,37 @@ function F:CreateGlobalSettings(panel)
         end)
     end
 
-    modifier("BuffRagFrameModifier","frameModifier","Standard queue frame modifier",0,true)
-    text(buffs,"Hold this key and click a unit frame to use the next eligible entry marked Queue.",235,-3,214)
-    panel.bypassCheckbox=check(buffs,"BuffRagBypassEnabled","bypassEnabled","Enable Bypass Q","Show Bypass Q in Buff Mode and Bag Items.",-54)
-    modifier("BuffRagPriorityModifier","priorityModifier","Bypass Q frame modifier",-108,false)
-    text(buffs,"Hold this key and click a frame to use only Bypass Q entries in list order, skipping the standard queue.",235,-111,214)
-    self:CreateBindingControls(panel,buffs)
-    check(buffs,"BuffRagQueueGlow","queueGlow","Highlight next queued buff","Show a gold glow around the next ready spell or item in the standard queue.",-298)
+    text(buffs,"Middle-click a friendly unit frame to apply its next queued buff or item. With collapse enabled, a queue icon appears when icons exceed the frame's visible limit.",0,0,450)
+    panel.bypassCheckbox=check(buffs,"BuffRagBypassEnabled","bypassEnabled","Enable Bypass Q",
+        "Right-click the queue icon, when it appears after the visible limit is exceeded, to use only Bypass Q entries in list order.",-40)
+    check(buffs,"BuffRagCollapseBuffQueue","collapseBuffQueue","Collapse queued icons",
+        "Bag Items combine automatically when icons exceed the frame's visible limit. With this option on, any remaining queued icons then collapse into a numbered queue icon. Set the limit in Configure Frame Icons. Other manual icons stay visible.",-100)
+    check(buffs,"BuffRagQueueGlow","queueGlow","Highlight next queued buff",
+        "Show a gold glow around the next ready spell or item in the standard queue.",-160)
+    self:CreateBindingControls(panel,buffs,-225)
 
     local function combatEnabled() return F.db.combatClicks end
     check(combat,"BuffRagCombatClicks","combatClicks","Enable Combat Mode","Show your configured spell and item actions on unit frames during combat.",0)
     check(combat,"BuffRagCombatIncludeBuffs","combatIncludeBuffs","Include Buff Mode abilities","Make Buff Mode spells available when configuring friendly Combat Mode frames.",-59,combatEnabled)
     check(combat,"BuffRagCombatFeedback","combatFeedback","Show cast feedback","Show a green check for a completed cast or a red X for a failed or interrupted cast.",-118,combatEnabled)
     self:CreateCombatFeedbackExamples(combat,10,171)
-    slider(combat,"Combat icon opacity","combatOpacity",0,100,5,-241,combatEnabled)
-    text(combat,"Adjust combat icon brightness. Out-of-range icons use half this opacity.",0,-264)
+    local castTimeExample=CreateFrame("Frame",nil,combat)
+    castTimeExample:SetPoint("TOPLEFT",312,-171);castTimeExample:SetSize(26,26)
+    local castTimeIcon=castTimeExample:CreateTexture(nil,"BACKGROUND")
+    castTimeIcon:SetAllPoints();castTimeIcon:SetTexture("Interface\\Icons\\Spell_Nature_ResistNature")
+    local castTimeShade=castTimeExample:CreateTexture(nil,"ARTWORK")
+    castTimeShade:SetAllPoints();castTimeShade:SetColorTexture(0,0,0,.42)
+    local castTimeNumber=castTimeExample:CreateFontString(nil,"OVERLAY","GameFontHighlightOutline")
+    castTimeNumber:SetPoint("CENTER");castTimeNumber:SetText("2.4")
+    text(combat,"Cast time",344,-177,110)
+    local function castTimeAvailable() return combatEnabled() end
+    check(combat,"BuffRagCombatCastTimeFeedback","combatCastTimeFeedback","Show cast time feedback",
+        "Count down an active modifier cast and update its timer after pushback.",-207,castTimeAvailable)
+    syncers[#syncers+1]=function()
+        castTimeExample:SetAlpha(castTimeAvailable() and F.db.combatCastTimeFeedback and 1 or .45)
+    end
+    slider(combat,"Combat icon opacity","combatOpacity",0,100,5,-265,combatEnabled)
+    text(combat,"Adjust combat icon brightness. Out-of-range icons use half this opacity.",0,-288)
 
     local function drEnabled() return F.db.drEnabled end
     check(dr,"BuffRagEnableDR","drEnabled","Enable diminishing returns (DR) tracking",
@@ -148,7 +142,7 @@ function F:CreateGlobalSettings(panel)
     panel.minimapCheckbox=check(general,"BuffRagMinimapEnabled","minimapEnabled","Show minimap icon","Add a Buff Rag shortcut to the minimap.",-91)
     panel.groupedSelfIconsCheckbox=check(general,"BuffRagGroupedSelfIcons","showSelfIconsInGroup",
         "Show Self frame icons while grouped",
-        "Keep icons on your character frame when a visible party or raid frame also shows you.",-147)
+        "Also show Buff Mode icons on your character frame when a party or raid frame shows you. Self Combat Mode icons remain on your character frame.",-147)
     local reset=CreateFrame("Button","BuffRagGlobalResetDefaults",general,"UIPanelButtonTemplate")
     reset:SetPoint("TOPLEFT",0,-206);reset:SetSize(165,24);reset:SetText("Global Reset Settings")
     reset:SetScript("OnClick",function() F:ResetDisplayedDefaults(true) end)

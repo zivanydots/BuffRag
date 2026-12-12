@@ -51,7 +51,7 @@ function F:FindCustomItem(id)
     for _,entry in ipairs(self.db.items) do if entry.id==id then return entry end end
 end
 function F:IsCustomItemBuffActive(id,itemName,unit)
-    if InCombatLockdown() then return false end                                                         
+    if InCombatLockdown() then return false end
     local entry=self:FindCustomItem(id)
     if not entry or entry.buffMode=="off" then return false end
     if entry.buffMode=="auto" then
@@ -73,8 +73,8 @@ function F:IsCustomItemBuffActive(id,itemName,unit)
     end
     if entry.buffMode=="spell" then return matchID(entry.buffSpellID) or matchName(entry.buffName) end
     if matchName(itemName) then return true end
-                                                                          
-                                                                     
+
+
     if C_Item.GetItemSpell then
         local effect,effectID=C_Item.GetItemSpell(id)
         if matchID(effectID) or matchID(effect) then return true end

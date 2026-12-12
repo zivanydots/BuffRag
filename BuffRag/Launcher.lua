@@ -21,13 +21,8 @@ function F:LauncherTooltip(tooltip)
     tooltip:AddLine("Left Click: Open Settings",1,1,1)
     tooltip:AddLine("Middle Click: Disable Minimap Icon",1,1,1)
     tooltip:AddLine("Right Click: Switch profile",1,1,1)
-    local function line(modifier,queue)
-        if modifier=="off" then return queue..": frame modifier disabled" end
-        return modifier:upper().." + left-click frame: "..queue
-    end
-    tooltip:AddLine(line(self.db.frameModifier,"standard queue"),1,1,1)
-    local bypass=self:BypassModifier()
-    if bypass then tooltip:AddLine(line(bypass,"bypass queue"),1,1,1) end
+    tooltip:AddLine("Left-click a frame's queue icon: next buff or item",1,1,1)
+    if self.db.bypassEnabled then tooltip:AddLine("Right-click a frame's queue icon: Bypass Q",1,1,1) end
     if self.db.combatClicks then tooltip:AddLine("Combat: each frame has its own SHIFT / CTRL / ALT actions",1,.82,0)end
 end
 
@@ -52,8 +47,8 @@ end
 
 function F:CreateLauncher()
     if self.minimapButton or self.addonOptionsPage then return end
-                                                                              
-                                               
+
+
     if type(BuffRagMinimapDB)~="table" then BuffRagMinimapDB={minimapPos=tonumber(self.db.minimapAngle) or 225} end
     local broker=LibStub("LibDataBroker-1.1"):NewDataObject("BuffRag",{
         type="launcher",label="Buff Rag",
@@ -71,7 +66,7 @@ function F:CreateLauncher()
     self.launcherBroker=broker
     self:SyncMinimapVisibility()
 
-                                                                         
+
     local page=CreateFrame("Frame","BuffRagAddonOptions",UIParent)
     page.name="Buff Rag"; page:Hide()
     local gradient=page:CreateTexture(nil,"BACKGROUND")
@@ -114,8 +109,8 @@ function F:CreateLauncher()
         for _,key in ipairs(queue) do labels[#labels+1]=display(key) end
         add('Queues',true)
         add('Self-buff queue: '..(#labels>0 and table.concat(labels,' / ') or 'Not bound'))
-        add('Standard frame queue: '..(self.db.frameModifier=='off' and 'Disabled' or self.db.frameModifier:upper()..' + click'))
-        add('Bypass queue: '..(self.db.bypassEnabled and self.db.priorityModifier:upper()..' + click' or 'Disabled'))
+        add('Frame queue: left-click the queue icon')
+        add('Bypass Q: '..(self.db.bypassEnabled and 'right-click the queue icon' or 'Disabled'))
         add('Combat frame clicks',true)
         local frameClicks={}
         local frameLabels={self='Self',party='Party',raid='Raid',targetFriendly='Target (friendly)',target='Target (enemy)',

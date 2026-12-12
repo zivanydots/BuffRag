@@ -72,7 +72,7 @@ function F:ItemAction(entry,unit,scope)
     if use=='self'then unit='player';qualifier='help'end
     return {type='macro',macrotext='/use [@'..unit..',exists,'..qualifier..',nodead] item:'..entry.id}
 end
-                                                                                
+
 function F:InvalidateDispelSnapshots(unit)
     if not unit then self.dispelSnapshots={};return end
     for key in pairs(self.dispelSnapshots or {}) do
@@ -258,7 +258,7 @@ function F:CreateDispelExamples(parent,y,hunter)
         sample:SetSize(32,32)
         local background=sample:CreateTexture(nil,'BACKGROUND')
         background:SetAllPoints()
-                                                                     
+
         background:SetTexture(enrage and 136020 or 'Interface\\Icons\\Spell_Holy_DispelMagic')
         sample.visual=sample
         self:PaintDispelTypes(sample,{[style[1]]=true})
@@ -311,8 +311,8 @@ function F:PaintDispelTypes(button,types,capabilities,snapshot,unit)
         symbol.icon:SetShown(show==true)
         symbol.text:SetShown(show==true)
         if symbol.native then
-                                                                                 
-                                                                          
+
+
             local auraID=opaque and capable and not show and (filteredIDs and nativeIDs[1] or next(snapshot.unreadableIDs)) or nil
             for layerIndex,layer in ipairs(symbol.native) do
                 local ok,alpha

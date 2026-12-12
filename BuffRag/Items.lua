@@ -28,7 +28,6 @@ function F:IsCustomItemEquipment(id)
     return false
 end
 function F:HasCustomItems()
-    if not self.db.itemsEnabled then return false end
     for _,entry in ipairs(self.db.items) do if entry.enabled then return true end end
     return false
 end
@@ -41,10 +40,10 @@ end
 function F:BagItemReady(id)
     local start,duration=C_Item.GetItemCooldown(id)
     if issecretvalue and (issecretvalue(start) or issecretvalue(duration)) then return false end
-    if start==nil and duration==nil then return true end                            
+    if start==nil and duration==nil then return true end
     if type(start)~="number" or type(duration)~="number" then return false end
-                                                                           
-                                                                            
+
+
     return duration==0 or start==0 or start+duration<=GetTime()
 end
 function F:WeaponCoatingSlotAvailable(slot)
@@ -99,7 +98,7 @@ function F:DefaultCustomItemUseOn(id)
     local name=C_Item.GetItemNameByID(id)
     if (issecretvalue and issecretvalue(name)) or type(name)~="string" then return "auto" end
     name=name:lower()
-                                                                           
+
     local stones={firestone=true,["greater firestone"]=true,["major firestone"]=true,
         spellstone=true,["greater spellstone"]=true,["major spellstone"]=true}
     if stones[name] then return "mainhand" end
@@ -122,7 +121,6 @@ function F:AddCustomItem(input)
     if self:IsCustomItemEquipment(id) then return false,"Equipment is not supported. Add an item used from your bags." end
     for _,entry in ipairs(self.db.items) do if entry.id==id then return false,"That item is already in your list." end end
     self.db.items[#self.db.items+1]={id=id,enabled=true,buffVisible=true,queue=true,self=true,party=false,raid=false,target=false,focus=false,prioritySelected=false,buffMode="auto",useOn=self:DefaultCustomItemUseOn(id),cleanupRole='auto'}
-    self.db.itemsEnabled=true
     self.db.selfPriority=self:NormalizeSelfPriority(self.db.selfPriority)
     self:Refresh()
     return true
@@ -181,9 +179,9 @@ function F:CreateItemsPage(panel,page)
     F:AddPrimaryOptionsHeading(page,"Custom bag items",0,0)
     F:FlexName(text("Add items from your bags and choose where and when you can use them.",0,-30))
     local message=text("",0,-46,330); message:SetTextColor(1,.4,.3)
-                                                                               
-                                                                                 
-                                                                       
+
+
+
     local dropTarget=CreateFrame("Frame",nil,panel);dropTarget:SetAllPoints(panel)
     dropTarget:SetFrameLevel(panel:GetFrameLevel()+100);dropTarget:EnableMouse(false)
     panel.itemDropTarget=dropTarget
@@ -219,18 +217,13 @@ function F:CreateItemsPage(panel,page)
     F:FlexColumn(F:StyleOptionsTableHeading(text("Status",statusX,-64,65)),columnStep,columnStep)
     local combatHeading,bypassHeading
     for index,label in ipairs({"Queue","Self","Party","Raid","Target","Focus","Bypass Q","Combat\nMode"}) do
-        local queue=label=="Queue" or label=="Bypass Q"
         local x=queueX-6+(index-1)*columnStep
         local bypassShift=index<=6 and columnStep or 0
         local combatShift=index<=7 and columnStep or 0
-        local heading=text(label,x,queue and -46 or index==8 and -54 or -64,columnStep)
+        local heading=text(label,x,index==8 and -54 or -64,columnStep)
         F:StyleOptionsTableHeading(heading)
         heading:SetWidth(columnStep)
         heading:SetJustifyH("CENTER");F:FlexColumn(heading,bypassShift,combatShift)
-        if queue then
-            local modifier=text("",x,-64,columnStep);modifier:SetJustifyH("CENTER");F:FlexColumn(modifier,bypassShift,combatShift)
-            if label=="Queue" then panel.itemQueueModifier=modifier else panel.itemBypassModifier=modifier end
-        end
         if index==8 then combatHeading=heading end
         if label=="Bypass Q" then bypassHeading=heading end
     end
@@ -362,9 +355,7 @@ function F:CreateItemsPage(panel,page)
         rows[i]=row
     end
     function panel:UpdateItemRows()
-        self.itemQueueModifier:SetText("("..F.db.frameModifier:upper()..")")
-        self.itemBypassModifier:SetText("("..F.db.priorityModifier:upper()..")")
-        bypassHeading:SetShown(F.db.bypassEnabled);self.itemBypassModifier:SetShown(F.db.bypassEnabled)
+        bypassHeading:SetShown(F.db.bypassEnabled)
         combatHeading:SetShown(F.db.combatClicks)
         local query=search.query or ""
         self.itemSearching=query~=""

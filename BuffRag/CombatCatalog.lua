@@ -1,6 +1,34 @@
 local _,F=...
 local modifiers={"shift","ctrl","alt"}
 F.combatModifiers=modifiers
+local mouseCapacity={left=1,right=2,middle=3,button4=4,button5=5,button6=6}
+F.combatMouseByIndex={"left","right","middle","button4","button5","button6"}
+function F:CombatMouseButtonCount()
+    local count=self.db and tonumber(self.db.combatMouseButtons) or 3
+    if type(count)~="number" or count~=count then count=3 end
+    return math.max(2,math.min(6,math.floor(count)))
+end
+function F:CombatMouseEnabled(mouse)
+    return mouseCapacity[mouse]~=nil and mouseCapacity[mouse]<=self:CombatMouseButtonCount()
+end
+function F:CombatMouseIndex(button)
+    if button=="LeftButton" then return 1 end
+    if button=="RightButton" then return 2 end
+    if button=="MiddleButton" then return 3 end
+    local index=type(button)=="string" and tonumber(button:match("^Button([456])$"))
+    return index
+end
+function F:CombatBindingKey(modifier,mouseIndex)
+    local mouse=self.combatMouseByIndex[mouseIndex]
+    return mouse and (modifier..(mouse=="left" and "" or "-"..mouse)) or nil
+end
+function F:SetCombatMouseButtonCount(count)
+    if InCombatLockdown() or not self.db or not self.db.combatClicks then return end
+    if type(count)~="number" or count~=math.floor(count) or count<2 or count>6 then return end
+    self.db.combatMouseButtons=count
+    self:Refresh()
+    if self.options and self.options.UpdateCombatRows then self.options:UpdateCombatRows() end
+end
 local function public(v)return not (issecretvalue and issecretvalue(v))end
 local function read(fn,...)
     if not fn then return end
@@ -32,35 +60,35 @@ function F:IsBattleResurrection(id)
     return battleResurrection[id]==true
 end
 local noSelf={19752,2006,7328,2008,20484,50769}
-                                                                                        
+
 local nonCastable={}
 for _,id in ipairs({
-    12705,12964,                 
-    67,1310897,                                                    
-    3674,14296,13481,13535,13797,14298,14299,14300,14301,13812,14314,14315,19185,24406,24529,1310725,                       
-    13977,                    
+    12705,12964,
+    67,1310897,
+    3674,14296,13481,13535,13797,14298,14299,14300,14301,13812,14314,14315,19185,24406,24529,1310725,
+    13977,
     2943,19249,19251,19252,19253,19254,7001,27873,27874,23455,23458,23459,27803,27804,27805,
-    27813,27828,28377,28378,28379,28380,28381,28382,                                 
-    16177,16246,21169,26363,26364,26365,26366,26367,26369,26370,30165,                                               
-    11103,12355,1239832,12484,12494,12536,21098,22959,28534,28547,29074,29077,29441,29442,                          
-    18093,23759,23760,23761,23762,                           
-    16870,22845,                                                              
+    27813,27828,28377,28378,28379,28380,28381,28382,
+    16177,16246,21169,26363,26364,26365,26366,26367,26369,26370,30165,
+    11103,12355,1239832,12484,12494,12536,21098,22959,28534,28547,29074,29077,29441,29442,
+    18093,23759,23760,23761,23762,
+    16870,22845,
 }) do nonCastable[id]=true end
 local combatTargetOverrides={SHAMAN={[16166]='self'},PALADIN={[4987]='friendly',[1310994]='enemy'},
     DRUID={[24858]='self',[29166]='friendly'}}
-                                                                         
-                                                                         
+
+
 local warlockRules={}
 local function warlockRule(ids,rule)for _,id in ipairs(ids)do warlockRules[id]=rule end end
-warlockRule({126,18788,7812,19438,19440,19441,19442,19443},"self")                                                
-warlockRule({755,3698,3699,3700,11693,11694,11695,11698},"omit")                                  
-warlockRule({23759,23760,23761,23762,23784,23785,23830,23831,23832},"omit")                               
-warlockRule({6307,7804,7805,11766,11767,19577,24394},"omit")                                             
-warlockRule({4511,7870,17767,17850,17851,17852,17853,17854},"omit")                                                       
-warlockRule({19505,19731,19734,19736,1302511},"both")                                                           
+warlockRule({126,18788,7812,19438,19440,19441,19442,19443},"self")
+warlockRule({755,3698,3699,3700,11693,11694,11695,11698},"omit")
+warlockRule({23759,23760,23761,23762,23784,23785,23830,23831,23832},"omit")
+warlockRule({6307,7804,7805,11766,11767,19577,24394},"omit")
+warlockRule({4511,7870,17767,17850,17851,17852,17853,17854},"omit")
+warlockRule({19505,19731,19734,19736,1302511},"both")
 local hunterRules={}
-for _,id in ipairs({883,2641,1002,19574,19577})do hunterRules[id]='self'end                         
-for _,id in ipairs({136,3111,3661,3662,13542,13543,13544,982,6991,24406})do hunterRules[id]='omit'end                                            
+for _,id in ipairs({883,2641,1002,19574,19577})do hunterRules[id]='self'end
+for _,id in ipairs({136,3111,3661,3662,13542,13543,13544,982,6991,24406})do hunterRules[id]='omit'end
 local petTriggers={[19577]=true,[24394]=true,[1278934]=true}
 local function sameFamily(ids,name)
     for _,id in ipairs(ids)do local info=read(C_Spell.GetSpellInfo,id);if info and info.name==name then return true end end
@@ -71,8 +99,8 @@ local function petSpellID(item,slot,bank)
     local book=C_SpellBook
     local link=book and read(book.GetSpellBookItemLink,slot,bank)
     if type(link)=="string"then local id=tonumber(link:match("spell:(%d+)"));if id then return id end end
-                                                                            
-                                                                            
+
+
     local name=item.name or(book and read(book.GetSpellBookItemName,slot,bank))
     local info=read(C_Spell.GetSpellInfo,item.actionID)
     if not info or type(name)~="string"or info.name~=name then return end
@@ -251,8 +279,8 @@ function F:DiscoverCombatSpells(perf)
     end
     for _,id in ipairs(self.combatSpellIDs[self.class] or {})do add(id)end
     for _,entry in ipairs(self.combatPetSpellIDs[self.class]or {})do add(entry.id,nil,nil,nil,0,false,true,entry.family)end
-                                                                            
-                                                                            
+
+
     for _,config in pairs(self.db.combatRows or {})do
         for id in pairs(config.petIDs or {})do add(tonumber(id),nil,nil,nil,0,false,true)end
     end
@@ -310,7 +338,7 @@ function F:DiscoverCombatSpells(perf)
             end
         end
     end
-    groups['combat:items']={key='combat:items',name='Bag Items',itemPlaceholder=true,learned=true,ranks={},allowed={self=true,party=true,raid=true,target=true,focus=true,targetFriendly=true}}
+    groups['combat:items']={key='combat:items',name='Bag Items',itemPlaceholder=true,learned=true,ranks={},allowed={self=true,party=true,raid=true,target=true,focus=true,targetFriendly=true,focusFriendly=true}}
     self.combatCatalogue,self.combatBookDirty=groups,false
     self:NormalizeCombatOrder()
 end
@@ -322,7 +350,8 @@ end
 local scopes={"self","party","raid","target","focus","targetFriendly","focusFriendly"}
 local enemyScopes={target=true,focus=true}
 function F:CombatGroupVisible(group,scope)
-    return group and (not group.buff or (self.db.combatIncludeBuffs and not enemyScopes[scope]))
+    return group and (not group.buff or (group.source and group.source.combatAlwaysVisible)
+        or (self.db.combatIncludeBuffs and not enemyScopes[scope]))
 end
 
 function F:CopyCombatProfile(source,destination)
@@ -359,7 +388,10 @@ function F:CopyCombatProfile(source,destination)
             end
         end
     end
+    self.db.combatClickSlots=self.db.combatClickSlots or {}
+    self.db.combatClickSlots[destination]=self:CopySettings(self.db.combatClickSlots[source] or {})
     self:Refresh()
+    if destination~="self" and not enemyScopes[destination] then self:CheckSavedSelfCastConflict(true) end
     return true
 end
 function F:CombatScope(scope)
@@ -371,6 +403,56 @@ function F:NormalizeCombatOrder()
     db.combatRows=type(db.combatRows)=="table"and db.combatRows or {}
     db.combatOrder=type(db.combatOrder)=="table"and db.combatOrder or {}
     db.combatOrders=type(db.combatOrders)=="table"and db.combatOrders or {}
+    db.combatClickSlots=type(db.combatClickSlots)=="table"and db.combatClickSlots or {}
+    for scope,slots in pairs(db.combatClickSlots) do
+        if type(slots)~="table" then db.combatClickSlots[scope]=nil
+        else
+            for binding,slot in pairs(slots) do
+                local modifier,mouse
+                if type(binding)=="string" then modifier,mouse=binding:match("^([a-z]+)%-([a-z0-9]+)$") end
+                if (modifier~="shift" and modifier~="ctrl" and modifier~="alt")
+                    or not mouseCapacity[mouse] or type(slot)~="table"
+                    or (slot.action~="target" and slot.action~="menu" and
+                        (slot.action~="spell" or type(slot.key)~="string")) then
+                    slots[binding]=nil
+                elseif slot.action=="spell" and slot.rankID~=nil and
+                    (type(slot.rankID)~="number" or slot.rankID<=0) then
+                    slot.rankID=nil
+                end
+                if type(slot)=="table" and slot.showRankBadge~=false then slot.showRankBadge=nil end
+            end
+        end
+    end
+
+
+    local familyKey="family:demonicSacrifice"
+    if self.class=="WARLOCK" and self.combatCatalogue and self.combatCatalogue[familyKey] then
+        local legacyKeys={["spell:Demonic Sacrifice"]=true}
+        local info=read(C_Spell.GetSpellInfo,18788)
+        if info and public(info.name) and type(info.name)=="string" then legacyKeys["spell:"..info.name]=true end
+        for oldKey in pairs(legacyKeys) do
+            local previous=db.combatRows[oldKey]
+            if previous then
+                if not db.combatRows[familyKey] then
+                    db.combatRows[familyKey]=previous
+                    local selfFrame=previous.frames and previous.frames.self
+                    if selfFrame and selfFrame.outOfCombat then
+                        db.targetScopes=db.targetScopes or {}
+                        db.targetScopes.demonicSacrifice=db.targetScopes.demonicSacrifice or {}
+                        db.targetScopes.demonicSacrifice.self=true
+                        selfFrame.outOfCombat=nil
+                    end
+                end
+                db.combatRows[oldKey]=nil
+                for _,order in pairs(db.combatOrders) do
+                    if type(order)=="table" then
+                        for index,key in ipairs(order) do if key==oldKey then order[index]=familyKey end end
+                    end
+                end
+                for index,key in ipairs(db.combatOrder) do if key==oldKey then db.combatOrder[index]=familyKey end end
+            end
+        end
+    end
     local oldOrder=db.combatOrder
     local additions={}
     for key in pairs(self.combatCatalogue or {})do additions[#additions+1]=key end
@@ -419,10 +501,11 @@ function F:NormalizeCombatOrder()
         for _,scope in ipairs(scopes)do
             local binding=config.bindings[scope]
             if not config.frames[scope]then
-                config.frames[scope]={enabled=config.enabled==true and binding~=nil and binding~="off"and group.allowed[scope]==true,rankID=config.rankID}
+                config.frames[scope]={enabled=group.itemPlaceholder==true or
+                    (config.enabled==true and binding~=nil and binding~="off"and group.allowed[scope]==true),rankID=config.rankID}
             end
             local frame=config.frames[scope]
-            if group.itemPlaceholder then frame.enabled=true;binding="icon"end
+            if group.itemPlaceholder then binding="icon"end
             if binding~="shift"and binding~="ctrl"and binding~="alt"then binding="icon"end
             config.bindings[scope]=binding
             if group.itemPlaceholder or group.deadTarget then frame.outOfCombat=nil end
@@ -460,6 +543,31 @@ function F:NormalizeCombatOrder()
                 if used[binding]then config.bindings[scope]="icon"else used[binding]=true end
             end
         end
+    end
+
+
+
+    if not db.combatClickGridMigrated then
+        for _,scope in ipairs(scopes) do
+            local slots=db.combatClickSlots[scope] or {}
+            db.combatClickSlots[scope]=slots
+            for _,key in ipairs(db.combatOrders[scope]) do
+                local group=self.combatCatalogue[key]
+                local config=group and group.allowed[scope] and db.combatRows[key]
+                local modifier=config and config.bindings[scope]
+                local frame=config and config.frames[scope]
+                if frame and (modifier=="shift" or modifier=="ctrl" or modifier=="alt") then
+                    local slot=modifier.."-left"
+                    if frame.enabled and not slots[slot] then
+                        slots[slot]={action="spell",key=key,rankID=frame.rankID}
+                    end
+                    config.bindings[scope]="icon"
+                    frame.enabled=false
+                    frame.outOfCombat=nil
+                end
+            end
+        end
+        db.combatClickGridMigrated=true
     end
     db.rankOrderVersion=1
 end
@@ -525,12 +633,12 @@ function F:CombatDisplayRows(scope,filtered,enabledField)
         local group=self.combatCatalogue and self.combatCatalogue[key]
         local config=self.db.combatRows[key]
         local frame=config and config.frames and config.frames[scope]
+        local slot=slots[config and config.bindings and config.bindings[scope]]
         if self:CombatGroupVisible(group,scope)and group.allowed[scope]and frame
             and (not learnedOnly or group.learned)
-            and (query=="" or group.name:lower():find(query,1,true) or (group.pet and ("pet"):find(query,1,true)))
+            and (slot or query=="" or group.name:lower():find(query,1,true) or (group.pet and ("pet"):find(query,1,true)))
             and (not enabledField or (frame.enabled and frame[enabledField] and group.learned))then
             local row={key=key,index=index,group=group,config=config,frame=frame,scope=scope}
-            local slot=slots[config.bindings[scope]]
             if slot then row.modifier=config.bindings[scope];assigned[slot]=row else tail[#tail+1]=row end
         end
     end
@@ -564,16 +672,16 @@ end
 function F:CombatSupportsOutOfCombat(group)
     return group~=nil and not (group.buff or group.itemPlaceholder or group.deadTarget)
 end
-function F:CombatBuffModeQueue(modifier)
-    if not modifier or modifier=="icon" then return end
-    if modifier==self.db.frameModifier then return "standard" end
-    if modifier==self:BypassModifier() then return "bypass" end
+function F:CombatModifierInBuffMode(group,binding)
+    return group~=nil and not (group.itemPlaceholder or group.deadTarget)
+        and (binding=="shift" or binding=="ctrl" or binding=="alt")
 end
 function F:SetCombatOutOfCombat(key,scope,enabled)
     if InCombatLockdown() then return end
     local group=self.combatCatalogue[key];local frame=self:CombatFrameSettings(key,scope)
     if not self:CombatSupportsOutOfCombat(group) or not group.learned or not group.allowed[scope] or not frame or not frame.enabled then return end
-    if enabled and self:CombatBuffModeQueue(self.db.combatRows[key].bindings[scope]) then return end
+    local config=self.db.combatRows[key]
+    if config and self:CombatModifierInBuffMode(group,config.bindings[scope]) then return end
     frame.outOfCombat=enabled==true or nil
     self:Refresh()
 end
@@ -582,6 +690,7 @@ function F:SetCombatEnabled(key,scope,enabled)
     local group=self.combatCatalogue[key];local frame=self:CombatFrameSettings(key,scope)
     if not group or not group.learned or not group.allowed[scope]or not frame then return end
     frame.enabled=enabled==true;self:Refresh()
+    if frame.enabled then self:WarnSelfCastAssignment(scope,self.db.combatRows[key].bindings[scope]) end
 end
 function F:SetCombatBinding(key,scope,value)
     if InCombatLockdown()then return end
@@ -591,6 +700,8 @@ function F:SetCombatBinding(key,scope,value)
     if value~="icon"and value~="shift"and value~="ctrl"and value~="alt"then return end
     local previous=config.bindings[scope]
     if value~="icon"then
+        local slots=self.db.combatClickSlots and self.db.combatClickSlots[scope]
+        if slots then slots[value.."-left"]=nil end
         local occupant
         for otherKey,other in pairs(self.db.combatRows)do
             if otherKey~=key and self.combatCatalogue[otherKey] and other.bindings and other.bindings[scope]==value then
@@ -606,7 +717,61 @@ function F:SetCombatBinding(key,scope,value)
         end
     end
     config.bindings[scope]=value;self:Refresh()
+    self:WarnSelfCastAssignment(scope,value)
     if value~="icon"and self.options and self.options.combatScope==scope and self.options.combatContent then self.options.combatContent.scroll:SetVerticalScroll(0)end
+end
+
+
+
+function F:CombatClickAssignment(scope,modifier,mouse)
+    if mouse=="left" then
+        local special=self.db.combatClickSlots and self.db.combatClickSlots[scope]
+        special=special and special[modifier.."-left"]
+        if special then return special end
+        for key,config in pairs(self.db.combatRows or {}) do
+            local frame=config.frames and config.frames[scope]
+            if config.bindings and config.bindings[scope]==modifier and frame then
+                return {action="spell",key=key,rankID=frame.rankID}
+            end
+        end
+        return nil
+    end
+    local slots=self.db.combatClickSlots and self.db.combatClickSlots[scope]
+    return slots and slots[modifier.."-"..mouse] or nil
+end
+function F:SetCombatClickAssignment(scope,modifier,mouse,action,key,rankID)
+    if InCombatLockdown() or not self.db.combatClicks then return end
+    if modifier~="shift" and modifier~="ctrl" and modifier~="alt" then return end
+    if not mouseCapacity[mouse] then return end
+    if action and action~="spell" and action~="target" and action~="menu" then return end
+    local group=key and self.combatCatalogue[key]
+    if action=="spell" and (not group or group.itemPlaceholder or not group.learned
+        or not group.allowed[scope] or not self:CombatGroupVisible(group,scope)) then return end
+    if rankID then
+        local found=false
+        for _,rank in ipairs(group.ranks) do if rank.id==rankID and rank.learned then found=true;break end end
+        if not found then return end
+    end
+    self.db.combatClickSlots=self.db.combatClickSlots or {}
+    local slots=self.db.combatClickSlots[scope] or {}
+    self.db.combatClickSlots[scope]=slots
+    local slot=modifier.."-"..mouse
+    if mouse=="left" then
+        for _,other in pairs(self.db.combatRows) do
+            if other.bindings and other.bindings[scope]==modifier then other.bindings[scope]="icon" end
+        end
+    end
+    slots[slot]=action and {action=action,key=key,rankID=rankID} or nil
+    self:Refresh()
+    if action=="spell" then self:WarnSelfCastAssignment(scope,modifier) end
+end
+function F:SetCombatClickRankBadge(scope,modifier,mouse,enabled)
+    if InCombatLockdown() then return end
+    local slots=self.db.combatClickSlots and self.db.combatClickSlots[scope]
+    local slot=slots and slots[modifier.."-"..mouse]
+    if not slot or slot.action~="spell" or not slot.rankID then return end
+    if enabled then slot.showRankBadge=nil else slot.showRankBadge=false end
+    self:Refresh()
 end
 function F:ReorderCombatRow(key,toVisible,scope)
     if InCombatLockdown()then return end
@@ -644,8 +809,8 @@ function F:CombatSpellAction(group,unit,id,scope)
     local sub=C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(id)or ""
     local spell=info.name..(sub~=''and '('..sub..')'or '')
     local guard=group.pet and "/stopmacro [@pet,noexists][@pet,dead]\n"or ""
-                                                                           
-                                                                       
+
+
     if group.ownerCommand or group.effects.casterGroupHeal or(group.pet and group.allowed.self and not group.allowed.party and not group.allowed.target)then
         return {type='macro',macrotext=guard..'/cast '..spell}
     end

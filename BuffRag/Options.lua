@@ -19,6 +19,9 @@ SlashCmdList.BUFFRAG = function(input)
         elseif topic=="perf print" then F:PrintPerformanceCapture()
         elseif topic and (topic=="perf" or topic:match("^perf%s")) then
             F:Print("Use /brag debug perf start to record and /brag debug perf print to stop and show the report.")
+        elseif topic=="hover start" then F:StartModifierTrace()
+        elseif topic and topic:match("^hover start %S+$") then F:StartModifierTrace(topic:match("(%S+)$"))
+        elseif topic=="hover print" then F:PrintModifierTrace()
         else
             for _,line in ipairs(F.debugHelp) do F:Print(line[1]) end
         end

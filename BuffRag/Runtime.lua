@@ -12,7 +12,6 @@ F.defaults.keepStones = {soul=false,fire=false,spell=false,health=false}
 F.defaults.keepCreated = {}
 F.defaults.poisonHands = {}
 F.defaults.knownPoisons = {}
-F.defaults.priorityModifier = "ctrl"
 F.defaults.bypassEnabled = false
 F.defaults.priorityBuffs = {}
 F.defaults.standardQueue = {}
@@ -79,6 +78,10 @@ function F:NormalizeItems(items)
 end
 function F:UpgradeSettings(settings)
     if type(settings)~="table" then settings={} end
+    if settings.queueCollapseDefaultVersion~=1 then
+        settings.collapseBuffQueue=true
+        settings.queueCollapseDefaultVersion=1
+    end
     if settings.drFrameTimers~=nil then
         if settings.drTargetFrame==nil then settings.drTargetFrame=settings.drFrameTimers end
         if settings.drFocusFrame==nil then settings.drFocusFrame=settings.drFrameTimers end
@@ -93,10 +96,16 @@ function F:UpgradeSettings(settings)
             end
         end
     end
+    for kind,combatKey in pairs(self.combatFrameSizeKeys) do
+        if settings[combatKey]==nil then
+            local buffKey=self.frameIconLayouts[kind][4]
+            settings[combatKey]=settings[buffKey] or self.defaults[buffKey]
+        end
+    end
     local legacyHeader=settings.headerLayoutVersion==nil and type(settings.windowHeight)=='number'
     if type(settings.keepStones)~="table" then settings.keepStones={} end
-                                                                           
-                                                                        
+
+
     local oldScopes=type(settings.targetScopes)=="table" and settings.targetScopes or {}
     if self.class=="MAGE" and type(oldScopes.frostArmor)=="table" and oldScopes.frostArmor.self then
         oldScopes.iceArmor=oldScopes.iceArmor or {}; oldScopes.iceArmor.self=true
@@ -120,8 +129,58 @@ function F:UpgradeSettings(settings)
             elseif target[key]==nil then target[key]=value end
         end
     end
+
+
+    for kind,oldKey in pairs({self="selfCollapseLimit",party="collapseLimit",
+        raidParty="raidPartyCollapseLimit",raid="raidCollapseLimit",
+        target="targetCollapseLimit",focus="focusCollapseLimit"}) do
+        local keys=self.frameIconLayouts[kind]
+        if settings[keys[10]]==nil then
+            local old=tonumber(settings[oldKey])
+            local wrap=tonumber(settings[keys[8]] or self.defaults[keys[8]])
+            if old and old>0 and wrap and wrap>0 then settings[keys[10]]=old>wrap end
+        end
+        settings[oldKey]=nil
+    end
     fill(settings, self.defaults)
+    local positions={}
+    if type(settings.modifierIconPositions)=="table" then
+        for _,mode in ipairs({"buffs","combat"}) do
+            local savedMode=settings.modifierIconPositions[mode]
+            if type(savedMode)=="table" then
+                for kind in pairs(self.combatFrameSizeKeys) do
+                    local savedFrame=savedMode[kind]
+                    if type(savedFrame)=="table" then
+                        for _,modifier in ipairs({"shift","ctrl","alt"}) do
+                            local point=savedFrame[modifier]
+                            local x,y=type(point)=="table" and point.x,type(point)=="table" and point.y
+                            if type(x)=="number" and type(y)=="number" and x==x and y==y
+                                and math.abs(x)<=600 and math.abs(y)<=600 then
+                                positions[mode]=positions[mode] or {}
+                                positions[mode][kind]=positions[mode][kind] or {}
+                                positions[mode][kind][modifier]={x=x,y=y}
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    settings.modifierIconPositions=positions
+    local previewLayouts={}
+    if type(settings.modifierPreviewLayouts)=="table" then
+        for kind in pairs(self.combatFrameSizeKeys) do
+            local layout=settings.modifierPreviewLayouts[kind]
+            if layout=="separate" or layout=="row" or layout=="stack" then previewLayouts[kind]=layout end
+        end
+    end
+    settings.modifierPreviewLayouts=previewLayouts
     settings.showSelfIconsInGroup=settings.showSelfIconsInGroup==true
+    settings.collapseBuffQueue=settings.collapseBuffQueue~=false
+    settings.collapseBagItems=settings.collapseBagItems==true
+    for _,keys in pairs(self.frameIconLayouts) do
+        if keys[10] then settings[keys[10]]=settings[keys[10]]~=false end
+    end
     for _,entry in ipairs(self.catalogue) do
         local minutes=settings.reapplyEarly[entry.key]
         if minutes==true then minutes=2 elseif minutes==false then minutes=0 end
@@ -158,11 +217,9 @@ function F:UpgradeSettings(settings)
     for _,key in ipairs({"healthstoneSeparate","healthstoneSize","healthstonePlacement","healthstoneAlign","healthstoneOffset","healthstoneVertical","healthstoneHealth"}) do
         settings[key]=nil
     end
-    if settings.priorityModifier~="ctrl" and settings.priorityModifier~="alt" and settings.priorityModifier~="shift" and settings.priorityModifier~="off" then
-        settings.priorityModifier="ctrl"
-    end
+    settings.frameModifier=nil
+    settings.priorityModifier=nil
     settings.bypassEnabled=settings.bypassEnabled==true
-    if settings.bypassEnabled and settings.priorityModifier=="off" then settings.priorityModifier="ctrl" end
     if self.class=="MAGE" and type(settings.priority)=="table" then
         for index,key in ipairs(settings.priority) do if key=="frostArmor" then settings.priority[index]="iceArmor" end end
     end
@@ -186,7 +243,7 @@ function F:UpgradeSettings(settings)
         if entry.buffStockOnly then scopes.self=false end
         if entry.passive then scopes.self,scopes.party,scopes.raid,scopes.target,scopes.focus=false,false,false,false,false end
     end
-    settings.itemsEnabled=true
+    settings.itemsEnabled=settings.itemsEnabled~=false
     return settings
 end
 function F:BuffRowEnabled(key)
@@ -196,6 +253,16 @@ function F:BuffRowEnabled(key)
     if self:KeepsEntry(entry) then return true end
     local scopes=self.db.targetScopes[key]
     return scopes and (scopes.self or scopes.party or scopes.raid or scopes.target or scopes.focus) or false
+end
+function F:SetItemsEnabled(enabled)
+    if InCombatLockdown() then return end
+    self.db.itemsEnabled=enabled==true
+    self:Refresh()
+end
+function F:SetCollapseBagItems(enabled)
+    if InCombatLockdown() then return end
+    self.db.collapseBagItems=enabled==true
+    self:Refresh()
 end
 function F:SetBuffQueue(key,enabled)
     local entry=self.spells[key]
@@ -249,17 +316,10 @@ function F:SetCombatTooltip(check)
     check:SetScript("OnLeave",function() GameTooltip:Hide() end)
 end
 function F:QueueHelp()
-    local modifier=self.db.frameModifier
-    local action=modifier=="off" and "Frame modifier is disabled in Global Settings."
-        or "Hold "..modifier:upper().." and left-click a unit frame to apply the next eligible entry."
-    return "Include in the standard queue, in list order. "..action
+    return "Include in the standard queue, in list order. Middle-click a friendly unit frame, or click its queue icon when icons overflow, to apply the next eligible entry."
 end
 function F:PriorityHelp()
-    local modifier=self:BypassModifier()
-    return "Add to Bypass Q. "..(modifier and "Hold "..modifier:upper().." and left-click a unit frame to use only Bypass Q entries, skipping the standard queue." or "Enable Bypass Q in Global Settings.")
-end
-function F:BypassModifier()
-    if self.db.bypassEnabled then return self.db.priorityModifier end
+    return "Add to Bypass Q. Right-click the queue icon when icons overflow to use only Bypass Q entries in list order."
 end
 function F:KeepsEntry(entry)
     return (entry.stone and self.db.keepStones[entry.stone]) or (entry.keepKey and self.db.keepCreated[entry.keepKey]) or false
@@ -292,7 +352,7 @@ end
 function F:EntryEnabled(key,unit,context)
     if not self:BuffRowEnabled(key) then return false end
     local entry=self.spells[key]
-    if entry and entry.kind=="items" then return true end                                     
+    if entry and entry.kind=="items" then return true end
     local scope=self:ScopeFor(unit,context)
     local targets=self.db.targetScopes[key]
     return entry and not entry.passive and not entry.buffStockOnly and targets and targets[scope] and (not entry.selfOnly or scope=="self")
@@ -439,15 +499,15 @@ function F:WeaponImbued(inventorySlot,earlyMinutes)
         end
         return true
     end
-                                                                           
-                                                            
+
+
     local types=Enum and Enum.ItemEnchantType
     local slots=Enum and Enum.WeaponSlot
     if C_Item.GetWeaponEnchantInfo and types and types.Imbue~=nil and slots and slots.MainHand~=nil then
         local weaponSlot=inventorySlot==17 and slots.OffHand or slots.MainHand
         if weaponSlot==nil then return true end
         local list=C_Item.GetWeaponEnchantInfo(weaponSlot)
-        if not public(list) or type(list)~="table" then return true end                     
+        if not public(list) or type(list)~="table" then return true end
         for _,enchant in ipairs(list) do
             if not public(enchant) or not public(enchant.hasEnchant) or not public(enchant.enchantType) then return true end
             if enchant.hasEnchant and enchant.enchantType==types.Imbue then
@@ -468,7 +528,7 @@ function F:CreatedItemCandidate(entry,keepOnly,prepare,chosenRank)
     else name,id=self:LearnedSpell(entry.ids,true) end
     if not id or (C_Spell.IsSpellPassive and C_Spell.IsSpellPassive(id)) then return end
     local items=entry.created[id]
-    if not items then return end                                               
+    if not items then return end
     local carried
     for _,item in ipairs(items) do
         local count=C_Item.GetItemCount(item,false,true)
@@ -491,6 +551,12 @@ function F:BuffCandidate(entry,unit,prepare,chosenRank)
     else name,id=self:LearnedSpell(entry.ids) end
     if not id or entry.passive or (C_Spell.IsSpellPassive and C_Spell.IsSpellPassive(id)) then return end
     local kind=entry.kind
+    if kind=="petSacrifice" and not prepare then
+        local exists=UnitExists("pet")
+        if not public(exists) or not exists then return end
+        local dead=UnitIsDeadOrGhost("pet")
+        if not public(dead) or dead then return end
+    end
     local ready,onCooldown=true,false
     if not prepare then ready,onCooldown=self:SpellReady(id) end
     if onCooldown and (entry.cooldownLimited or entry.singleRecipient or entry.hideOnCooldown) then return end
@@ -501,7 +567,7 @@ function F:BuffCandidate(entry,unit,prepare,chosenRank)
         if not prepare and self:Tracking(name) then return end
     elseif kind=="totem" then
         local have=GetTotemInfo(entry.slot)
-        if not prepare and (not public(have) or have) then return end                                    
+        if not prepare and (not public(have) or have) then return end
     elseif kind=="weapon" or kind=="stoneWeapon" then
         if not GetInventoryItemID("player",16) then return end
         local early=kind=="stoneWeapon" and self.db.reapplyEarly[entry.key] or 0
@@ -524,8 +590,8 @@ function F:BuffCandidate(entry,unit,prepare,chosenRank)
         if not prepare and self:FamilyActive(entry,unit) then return end
         local item=self:CarriedStone("soul")
         if item then
-                                                                            
-                                                                               
+
+
             if not prepare and not self:ItemReady(item) then return end
             result.itemID,result.spellID=item,nil; result.ready=true
         elseif self:IsSelf(unit) then result.creation=true; result.unit="player"
@@ -613,86 +679,101 @@ local function pickQueueAction(action,blocked,candidate,ready)
     return nil,blocked or attempt
 end
 local function frameUnit(frame,kind)
-    if kind=="target" or kind=="focus" then return kind end
-    if frame==PlayerFrame then return "player" end
-    return frame.unit or frame:GetAttribute("unit")
+    return F:FrameUnit(frame,kind)
 end
+local modifierConditions={
+    shift="mod:shift,nomod:ctrl,nomod:alt",
+    ctrl="mod:ctrl,nomod:shift,nomod:alt",
+    alt="mod:alt,nomod:shift,nomod:ctrl",
+}
 function F:UpdateGroupedSelfIcons()
     local selfOverlay=self.overlays[PlayerFrame]
     if not selfOverlay then return end
-    local hideBuff,hideCombat=false,false
+    local hideBuff=false
     local grouped=IsInGroup and IsInGroup()
     if not self.testUI and not self.db.showSelfIconsInGroup and public(grouped) and grouped then
         for frame,overlay in pairs(self.overlays) do
             if (overlay.frameKind=="party" or overlay.frameKind=="raidParty" or overlay.frameKind=="raid")
-                and (overlay.hasBuffDisplayCandidates or overlay.hasCombatDisplayCandidates) then
+                and overlay.hasBuffDisplayCandidates then
                 local shown=frame:IsVisible()
                 local unit=frameUnit(frame,overlay.frameKind)
                 if public(shown) and shown and public(unit) and unit
                     and not self:IsGroupPreviewFrame(overlay.frameKind,unit) and self:IsSelf(unit) then
-                    hideBuff=hideBuff or overlay.hasBuffDisplayCandidates==true
-                    hideCombat=hideCombat or overlay.hasCombatDisplayCandidates==true
-                    if hideBuff and hideCombat then break end
+                    hideBuff=true
+                    break
                 end
             end
         end
     end
-    local driver=hideBuff and (hideCombat and "hide" or "[combat] show; hide")
-        or (hideCombat and "[combat] hide; show" or "show")
+
+
+
+    local driver=hideBuff and "[combat] show; hide" or "show"
     if selfOverlay.groupVisibility~=driver then
         RegisterStateDriver(selfOverlay.indicators,"visibility",driver)
         selfOverlay.groupVisibility=driver
     end
 end
-function F:SelectFrameQueueAction(queue,priority,squares)
+function F:SelectFrameQueueAction(queue,priority,squares,allEnabled,usedItems)
     local blocked,outOfRange
     for index=1,queue.count do
         local candidate=queue.candidates[index]
-        local selected=priority and candidate.prioritySelected or not priority and candidate.queue
+        local itemKey=candidate.customItem or candidate.itemID or candidate.itemIndex or index
+        local selected=(allEnabled and not (usedItems and usedItems[itemKey]))
+            or (not allEnabled and (priority and candidate.prioritySelected or not priority and candidate.queue))
         if selected and candidate.action.type~="" and not candidate.itemMissing then
             local square=squares and squares[index]
             local out
-            if square then out=square.outOfRange
+            if square and square:IsShown() then out=square.outOfRange
             else out=self:RangeStatus(candidate.unit,candidate.spellID,candidate.itemID)==false end
             if out then outOfRange=true
             else
                 local action
                 action,blocked=pickQueueAction(nil,blocked,candidate,candidate.ready)
-                if action then return action,blocked,outOfRange,square end
+                if action then return action,blocked,outOfRange,square,candidate end
             end
         end
     end
     return nil,blocked,outOfRange
 end
 function F:PrepareBuffQueueClick(button,frame,mouse,down)
-    if InCombatLockdown() or self:IsDuelCombat() or button.cleanupMode or mouse~="LeftButton" or down then return end
+    local frameMiddle=button.isFrameQueueButton and mouse=="MiddleButton"
+    if not button.isQueueButton and not frameMiddle then return end
+    if button.isBagCollapseButton and mouse=="RightButton" then return end
+    if InCombatLockdown() or self:IsDuelCombat() or button.cleanupMode or down then return end
+    if mouse~="LeftButton" and mouse~="RightButton" and not frameMiddle then return end
+    if frameMiddle and ((IsShiftKeyDown and IsShiftKeyDown())
+        or (IsControlKeyDown and IsControlKeyDown()) or (IsAltKeyDown and IsAltKeyDown())) then
+        self:SetQueueMouseAction(button,3,nil)
+        return
+    end
     local queue=button.buffQueue
     if not queue then return end
-    local shift,ctrl,alt=IsShiftKeyDown(),IsControlKeyDown(),IsAltKeyDown()
-    if (shift and (ctrl or alt)) or (ctrl and alt) then return end
-    local modifier=shift and "shift" or ctrl and "ctrl" or alt and "alt"
-    local priority=modifier and modifier==queue.bypass
-    if not modifier or (not priority and modifier~=queue.standard) then return end
-    local prefix=modifier.."-"
+    local priority=mouse=="RightButton"
+    local mouseIndex=frameMiddle and 3 or (mouse=="RightButton" and 2 or 1)
+    if priority and not self.db.bypassEnabled then
+        self:SetQueueMouseAction(button,mouseIndex,nil)
+        return
+    end
     local unit=frameUnit(frame,queue.kind)
     if not public(unit) or unit~=queue.unit then
-        self:SetAction(button,prefix,nil)
+        self:SetQueueMouseAction(button,mouseIndex,nil)
         return
     end
     local exists,dead,friendly=UnitExists(unit),UnitIsDeadOrGhost(unit),UnitIsFriend("player",unit)
     if not public(exists) or not exists or not public(dead) or dead
         or (not self:IsSelf(unit) and (not public(friendly) or not friendly)) then
-        self:SetAction(button,prefix,nil)
+        self:SetQueueMouseAction(button,mouseIndex,nil)
         return
     end
     local guid=UnitGUID(unit)
     if queue.guid and public(guid) and guid~=queue.guid then
-        self:SetAction(button,prefix,nil)
+        self:SetQueueMouseAction(button,mouseIndex,nil)
         self:RequestRefresh("Unit frame reassigned")
         return
     end
     local action,blocked,outOfRange=self:SelectFrameQueueAction(queue,priority)
-    self:SetAction(button,prefix,action or blocked)
+    self:SetQueueMouseAction(button,mouseIndex,action or blocked)
     if not action and not blocked and outOfRange and UIErrorsFrame then
         local message=SPELL_FAILED_OUT_OF_RANGE or ERR_OUT_OF_RANGE
         if message then UIErrorsFrame:AddMessage(message,1,.1,.1) end
@@ -730,6 +811,12 @@ function F:Refresh(triggers)
     local duel=self:IsDuelCombat()
     local combatCondition=duel and "" or "combat,"
     for frame,overlay in pairs(self.overlays) do
+
+
+
+        if not overlay.castHold:IsShown()
+            and not overlay.modifierClick:GetAttribute("active-preview")
+            and not overlay.iconMask:IsShown() then overlay.iconMask:Show() end
         local unit=frameUnit(frame,overlay.frameKind)
         if public(unit) and self:IsGroupPreviewFrame(overlay.frameKind,unit) then unit=nil end
         if public(unit) and unit then self:RememberRefreshUnit(unit) end
@@ -742,20 +829,11 @@ function F:Refresh(triggers)
                 ..(self.db.combatClicks and ("[@"..watched..",exists,harm,nodead] show; ") or "").."hide"
             if overlay.targetDriver~=driver then RegisterStateDriver(overlay.indicators,"visibility",driver); overlay.targetDriver=driver end
         end
-        local modifier=self.db.frameModifier
-        if modifier~="shift" and modifier~="ctrl" and modifier~="alt" then modifier=nil end
-        local priorityModifier=self:BypassModifier()
-        if priorityModifier~="shift" and priorityModifier~="ctrl" and priorityModifier~="alt" then priorityModifier=nil end
         local driver="hide"
-        if self.db.enabled and not self.testUI and (modifier or priorityModifier) then
-            driver="[combat] hide; "..(modifier and ("[mod:"..modifier.."] show; ") or "")
-                ..(priorityModifier and ("[mod:"..priorityModifier.."] show; ") or "").."hide"
-            if overlay.frameKind=="target"or overlay.frameKind=="focus" then
-                driver="[@"..unit..",noexists][@"..unit..",nohelp][@"..unit..",dead] hide; "..driver
-            end
-        end
         click:SetAttribute("unit",public(unit) and unit or nil)
         overlay.modifierClick:SetAttribute("unit",public(unit) and unit or nil)
+        overlay.queueButton:SetAttribute("unit",public(unit) and unit or nil)
+        overlay.bagCollapseButton:SetAttribute("unit",public(unit) and unit or nil)
         local displayed,nextAction,nextPriorityAction={},nil,nil
         local keyboardAction,keyboardPriorityAction
         local blockedAction,blockedPriorityAction,blockedKeyboardAction,blockedKeyboardPriorityAction
@@ -763,8 +841,8 @@ function F:Refresh(triggers)
             and UnitIsConnected(unit) and not UnitIsDeadOrGhost(unit) and (self:IsSelf(unit) or UnitIsFriend("player",unit))
         local candidates={}
         local combatCandidates={}
-                                                                              
-                                                                        
+
+
         local combatValid=self.db.enabled and public(unit) and unit and UnitExists(unit)
             and UnitIsConnected(unit) and (self:IsSelf(unit)or UnitIsFriend("player",unit))
         if self.db.enabled and (self.db.combatClicks or (overlay.frameKind=='self'
@@ -789,15 +867,18 @@ function F:Refresh(triggers)
         end
         local normalCount=#candidates
         click.buffQueue=nil
-        if valid and not cleanup and normalCount>0 and (modifier or priorityModifier) then
+        if valid and not cleanup and normalCount>0 then
             local guid=UnitGUID(unit)
             click.buffQueue={unit=unit,kind=overlay.frameKind,guid=public(guid) and guid or nil,
-                standard=modifier,bypass=priorityModifier,candidates=candidates,count=normalCount}
+                candidates=candidates,count=normalCount}
         end
-        overlay.modifierClick.buffQueue=click.buffQueue
+        overlay.queueButton.buffQueue=click.buffQueue
+        overlay.bagCollapseButton.buffQueue=nil
         for _,candidate in ipairs(combatCandidates) do
             if not candidate.allowDead or candidate.combatRes then candidates[#candidates+1]=candidate end
         end
+        local wrap=self:FrameLayout(frame,overlay.frameKind,"buffs").wrap
+        local collapseQueue=false
         if perf then
             perf.frames=perf.frames+1
             perf.icons=perf.icons+#candidates
@@ -810,6 +891,10 @@ function F:Refresh(triggers)
         local combatGroups={}
         local combatDriver=""
         local safeCombatDriver=""
+        local safePreviewSquares,cleanupPreviewSquares={},{}
+        local queueCount,bypassCount,queueTotal=0,0,0
+        local nextQueueCandidate,nextBypassCandidate
+        local queueArtworkReady,bypassArtworkReady=false,false
         click.combatButtons={}
         click.combatButtonsByRelation={friendly={},enemy={}}
         self:EnsureIndicators(frame,overlay.indicators,math.max(self:IndicatorCapacity(),#candidates))
@@ -829,10 +914,14 @@ function F:Refresh(triggers)
             square.combatPosition=candidate.combatPosition
             square.rankBadge=candidate.rankBadge
             square.combatModifier=candidate.combatModifier
+            square.combatMouse=candidate.combatMouse or 1
+            square.queueCollapsible=index<=normalCount and candidate.action.type~="" and not candidate.itemMissing
+                and (candidate.queue or candidate.prioritySelected) or false
             square.pet,square.petSlot,square.petBank=candidate.pet,candidate.petSlot,candidate.petBank
             square:SetAlpha(1); square.visual:SetAlpha(1)
             square.rangeItem=not self:IsSelf(candidate.unit) and candidate.itemID or nil
             square.customItem,square.itemIndex=candidate.customItem,candidate.itemIndex
+            square.itemMissing=candidate.itemMissing or candidate.action.type==""
             square.poison,square.weaponSlot=candidate.poison,candidate.weaponSlot
             self:UpdatePoisonHandLabel(square)
             square.customParty=candidate.customItem and not self:IsSelf(candidate.unit) or false
@@ -850,16 +939,20 @@ function F:Refresh(triggers)
             self:PaintIcon(square,candidate.spellID,candidate.itemID,candidate.creation)
             if candidate.rankBadge then square.text:SetText("R"..candidate.rankBadge) end
             local combatOnly=square.combatOnly and not square.cleanupOnly and not square.outOfCombat
+            local modifierAction=square.combatOnly and square.combatModifier~=nil
             if square.nativeDispel or (combatOnly and square.effects and (square.effects.cleanse or square.effects.purge)) then
-                self:PrepareNativeDispel(square,combatOnly)
+
+
+                self:PrepareNativeDispel(square,combatOnly and not modifierAction)
             end
-            self:UpdateDispelReminder(square,combatOnly)
+            if not modifierAction then self:UpdateDispelReminder(square,combatOnly) end
             local visibility=square.combatOnly and "[combat] show; hide"
                 or "[combat] hide; show"
             if square.combatOnly then visibility=self:CombatVisibility(candidate,unit,duel)end
             if not square.combatOnly and (overlay.frameKind=="target"or overlay.frameKind=="focus") then
                 visibility="[combat] hide; [@"..unit..",exists,help,nodead] show; hide"
             end
+            if modifierAction then visibility="hide" end
             if square.paletteVisibility~=visibility then
                 square:SetShown(not square.combatOnly or square.cleanupOnly or square.outOfCombat)
                 RegisterStateDriver(square,"visibility",visibility); square.paletteVisibility=visibility
@@ -868,31 +961,56 @@ function F:Refresh(triggers)
                 self:CollectCombatKeybind(keybinds,candidate,square,overlay.frameKind)
             end
             if square.combatOnly and not square.cleanupOnly and not square.outOfCombat then
-                combatDisplayed[#combatDisplayed+1]=square
-                local groupKey=(candidate.profile or 'self')..(candidate.allowDead and ':dead'or ':alive')
-                combatGroups[groupKey]=combatGroups[groupKey]or {};table.insert(combatGroups[groupKey],square)
-            else displayed[#displayed+1]=square end
+                if not modifierAction then
+                    combatDisplayed[#combatDisplayed+1]=square
+                    local groupKey=(candidate.profile or 'self')..(candidate.allowDead and ':dead'or ':alive')
+                    combatGroups[groupKey]=combatGroups[groupKey]or {};table.insert(combatGroups[groupKey],square)
+                end
+            elseif not modifierAction then
+                displayed[#displayed+1]=square
+            end
             if square.combatOnly and square.outOfCombat and candidate.combatModifier
-                and candidate.combatModifier~=modifier and candidate.combatModifier~=priorityModifier then
+                then
                 local mod=candidate.combatModifier
+                local binding=self:CombatBindingKey(mod,square.combatMouse)
                 local relation=candidate.targetRule=='enemy'and 'enemy'or 'friendly'
                 local rule=relation=='enemy' and 'harm' or (dual and 'help,noharm' or 'help')
-                safeCombatActions[mod]=candidate.action
-                safeCombatDriver=safeCombatDriver..'[mod:'..mod..',@'..unit..',exists,'..rule..','
+                safeCombatActions[binding]=candidate.action
+                safePreviewSquares[binding]=square
+                safeCombatDriver=safeCombatDriver..'['..modifierConditions[mod]..',@'..unit..',exists,'..rule..','
                     ..(candidate.allowDead and 'dead' or 'nodead')..'] show; '
             end
             if square.combatOnly and not square.outOfCombat and candidate.combatModifier then
                 local mod=candidate.combatModifier
+                local binding=self:CombatBindingKey(mod,square.combatMouse)
                 local relation=candidate.targetRule=='enemy'and 'enemy'or 'friendly'
-                if square.cleanupOnly then cleanupActions[mod]=candidate.action;click.combatButtons[mod]=square
+                if square.cleanupOnly then
+                    cleanupActions[binding]=candidate.action;cleanupPreviewSquares[binding]=square;click.combatButtons[binding]=square
                 elseif not candidate.allowDead or candidate.combatRes then
-                    combatActions[relation][mod]=candidate.action
-                    click.combatButtonsByRelation[relation][mod]=square
+                    combatActions[relation][binding]=candidate.action
+                    click.combatButtonsByRelation[relation][binding]=square
                     local rule=relation=="enemy" and "harm" or (dual and "help,noharm" or "help")
-                    combatDriver=combatDriver.."["..combatCondition.."mod:"..mod..",@"..unit..",exists,"..rule..","..(candidate.allowDead and "dead" or "nodead").."] show; "
+                    combatDriver=combatDriver.."["..combatCondition..modifierConditions[mod]..",@"..unit..",exists,"..rule..","..(candidate.allowDead and "dead" or "nodead").."] show; "
                 end
             end
             local inRange=self:RangeStatus(candidate.unit,candidate.spellID,candidate.itemID)
+            if index<=normalCount and candidate.action.type~="" and not candidate.itemMissing then
+                if candidate.queue or candidate.prioritySelected then queueTotal=queueTotal+1 end
+                if candidate.queue then
+                    queueCount=queueCount+1
+                    if not nextQueueCandidate or (candidate.ready and inRange~=false and not queueArtworkReady) then
+                        nextQueueCandidate=candidate
+                        queueArtworkReady=candidate.ready and inRange~=false
+                    end
+                end
+                if candidate.prioritySelected then
+                    bypassCount=bypassCount+1
+                    if not nextBypassCandidate or (candidate.ready and inRange~=false and not bypassArtworkReady) then
+                        nextBypassCandidate=candidate
+                        bypassArtworkReady=candidate.ready and inRange~=false
+                    end
+                end
+            end
             if index<=normalCount and candidate.action.type~="" and not candidate.itemMissing and inRange~=false then
                 local ready=candidate.ready
                 local onSelfBinding=frame==PlayerFrame and not candidate.manualRecipient
@@ -910,8 +1028,118 @@ function F:Refresh(triggers)
                 end
             end
         end
+        local bagButton=overlay.bagCollapseButton
+        local iconLimit=self:BuffIconLimit(overlay.frameKind,wrap)
+        local bagIcons,firstBagIndex={},nil
+        if valid and not cleanup then
+            for index,square in ipairs(displayed) do
+                if square.buffKey=="items" and not square.itemMissing then
+                    firstBagIndex=firstBagIndex or index
+                    bagIcons[#bagIcons+1]=square
+                end
+            end
+        end
+        local showBagIcon=(self.db.collapseBagItems and #bagIcons>0)
+            or (#bagIcons>1 and iconLimit and #displayed>iconLimit)
+        if showBagIcon then
+            local bagCandidates={}
+            for index=1,normalCount do
+                local candidate=candidates[index]
+                if candidate.key=="items" and candidate.action.type~="" and not candidate.itemMissing then
+                    bagCandidates[#bagCandidates+1]=candidate
+                end
+            end
+            for index=#displayed,1,-1 do
+                if displayed[index].buffKey=="items" and not displayed[index].itemMissing then
+                    table.remove(displayed,index)
+                end
+            end
+            for _,square in ipairs(bagIcons) do
+                if square.paletteVisibility~="hide" then
+                    RegisterStateDriver(square,"visibility","hide")
+                    square.paletteVisibility="hide"
+                    square:Hide()
+                end
+            end
+            local guid=UnitGUID(unit)
+            local publicGUID=public(guid) and guid or nil
+            bagButton.buffQueue={unit=unit,kind=overlay.frameKind,
+                guid=publicGUID,candidates=bagCandidates,count=#bagCandidates}
+            local action,blocked=self:SelectFrameQueueAction(bagButton.buffQueue,false)
+            self:SetQueueMouseAction(bagButton,1,action or blocked)
+            self:SetQueueMouseAction(bagButton,2,nil)
+            local nextItem=bagCandidates[1]
+            bagButton.nextQueueName=nil
+            for _,candidate in ipairs(bagCandidates) do
+                if candidate.queue then bagButton.nextQueueName=candidate.name;break end
+            end
+            bagButton.buffKey="items"
+            bagButton.itemIndex=bagIcons[1].itemIndex
+            bagButton.outOfCombat=false
+            bagButton.buffUnit=unit
+            bagButton.buffSpellID=nil
+            bagButton.rangeItem=nextItem and not self:IsSelf(unit) and nextItem.itemID or nil
+            self:PaintIcon(bagButton,nil,nil)
+            bagButton.texture:SetTexture(self.itemsIcon)
+            bagButton.text:SetText(tostring(#bagCandidates))
+            self:UpdateBagItemFlyout(bagButton,bagCandidates)
+            table.insert(displayed,firstBagIndex,bagButton)
+        else
+            bagButton.buffQueue=nil
+            bagButton.buffUnit=nil
+            bagButton.nextQueueName=nil
+            self:UpdateBagItemFlyout(bagButton,nil)
+            self:SetQueueMouseAction(bagButton,1,nil)
+            self:SetQueueMouseAction(bagButton,2,nil)
+        end
+        local bagVisibility=showBagIcon and "[combat] hide; show" or "hide"
+        if overlay.bagCollapseVisibility~=bagVisibility then
+            bagButton:SetShown(showBagIcon)
+            RegisterStateDriver(bagButton,"visibility",bagVisibility)
+            overlay.bagCollapseVisibility=bagVisibility
+        end
+        local hiddenQueueCount=0
+        if self.db.collapseBuffQueue and wrap and wrap>0 and click.buffQueue then
+            local hidden
+            displayed,hidden,hiddenQueueCount=self:CollapseQueueIcons(displayed,self:BuffIconLimit(overlay.frameKind,wrap),"queueCollapsible")
+            for _,square in ipairs(hidden) do
+                if square.paletteVisibility~="hide" then
+                    RegisterStateDriver(square,"visibility","hide")
+                    square.paletteVisibility="hide"
+                    square:Hide()
+                end
+            end
+        end
+        collapseQueue=hiddenQueueCount>0
+        overlay.collapseBuffQueue=collapseQueue
         overlay.hasBuffDisplayCandidates=#displayed>0
         overlay.hasCombatDisplayCandidates=#combatDisplayed>0
+        local queueButton=overlay.queueButton
+        local queueArtwork=nextQueueCandidate or nextBypassCandidate
+        queueButton.nextQueueName=queueArtwork and queueArtwork.name or nil
+        queueButton.buffUnit=queueArtwork and queueArtwork.unit or nil
+        queueButton.buffSpellID=queueArtwork and queueArtwork.spellID or nil
+        queueButton.rangeItem=queueArtwork and not self:IsSelf(queueArtwork.unit) and queueArtwork.itemID or nil
+        queueButton.castFeedbackSource=queueArtwork and {spellID=queueArtwork.spellID,itemID=queueArtwork.itemID} or nil
+        queueButton.cooldownGeneration=nil
+        if queueArtwork then
+            self:PaintIcon(queueButton,queueArtwork.spellID,queueArtwork.itemID,queueArtwork.creation)
+        end
+        queueButton.text:SetText(collapseQueue and tostring(hiddenQueueCount) or "")
+        self:SetQueueMouseAction(queueButton,1,nextAction or blockedAction)
+        self:SetQueueMouseAction(queueButton,2,self.db.bypassEnabled and (nextPriorityAction or blockedPriorityAction) or nil)
+        local queueVisibility="hide"
+        if collapseQueue and click.buffQueue and queueTotal>0 then
+            queueVisibility="[combat] hide; show"
+            if dual then queueVisibility="[combat] hide; [@"..unit..",exists,help,nodead] show; hide" end
+            displayed[#displayed+1]=queueButton
+            overlay.hasBuffDisplayCandidates=true
+        end
+        if overlay.queueVisibility~=queueVisibility then
+            queueButton:SetShown(queueVisibility~="hide")
+            RegisterStateDriver(queueButton,"visibility",queueVisibility)
+            overlay.queueVisibility=queueVisibility
+        end
         for index=#candidates+1,#overlay.indicators.squares do
             local square=overlay.indicators.squares[index]
             if square.nativeDispel and square.nativeDispel.unit then self:PrepareNativeDispel(square,false) end
@@ -922,41 +1150,142 @@ function F:Refresh(triggers)
             square.combatOnly=false; square.buffUnit=nil
         end
         local safeActions=cleanup and cleanupActions or {}
-        if not cleanup then
-            if modifier then safeActions[modifier]=nextAction or blockedAction or nil end
-            if priorityModifier then safeActions[priorityModifier]=nextPriorityAction or blockedPriorityAction or nil end
-        end
         for mod,action in pairs(safeCombatActions) do
             if not safeActions[mod] then safeActions[mod]=action end
         end
-        if cleanup then
-            driver='[combat] hide; '
-            for _,mod in ipairs({'shift','ctrl','alt'})do
-                if cleanupActions[mod]then driver=driver..'[mod:'..mod..'] show; 'end
-            end
-            driver=driver..'hide'
-        end
-        for _,button in ipairs({click,overlay.modifierClick}) do
-            for _,prefix in ipairs({"shift-","ctrl-","alt-"}) do
-                self:SetAction(button,prefix,safeActions[prefix:sub(1,-2)])
-                for _,key in ipairs({"type1","spell1","item1","macrotext1"}) do
-                    button:SetAttribute("safe-"..prefix..key,button:GetAttribute(prefix..key))
-                end
-            end
-            for _,mod in ipairs({"shift","ctrl","alt"})do
-                local action=combatActions.friendly[mod]or combatActions.enemy[mod]
-                for _,key in ipairs({"type","spell","item","macrotext"})do
-                    button:SetAttribute("combat-"..mod.."-"..key.."1",action and action[key]or (key=="type"and ""or nil))
-                end
-                for _,relation in ipairs({'friendly','enemy'})do
-                    local selected=combatActions[relation][mod]
-                    for _,key in ipairs({'type','spell','item','macrotext'})do
-                        button:SetAttribute('combat-'..relation..'-'..mod..'-'..key..'1',selected and selected[key]or(key=='type'and ''or nil))
+
+
+
+        local baseScope=self:CombatScopeFor(unit,overlay.frameKind)
+        local function applySpecial(scope,actions,relation,condition)
+            if not unit or not self.db.combatClicks then return end
+            local slots=self.db.combatClickSlots and self.db.combatClickSlots[scope]
+            if not slots then return end
+            for _,mod in ipairs({"shift","ctrl","alt"}) do
+                for mouseIndex,mouse in ipairs(self.combatMouseByIndex) do
+                    local binding=self:CombatBindingKey(mod,mouseIndex)
+                    local slot=slots[mod.."-"..mouse]
+                    if self:CombatMouseEnabled(mouse) and slot and (slot.action=="target" or slot.action=="menu") then
+                        actions[binding]={type=slot.action=="menu" and "togglemenu" or "target"}
+                        if condition then
+                            local rule=relation=="enemy" and "harm" or (dual and "help,noharm" or "help")
+                            local clause="["..condition..modifierConditions[mod]..",@"..unit..",exists,"..rule.."] show; "
+                            if condition=="" then safeCombatDriver=safeCombatDriver..clause
+                            else combatDriver=combatDriver..clause end
+                        end
                     end
                 end
             end
         end
-                                                                          
+        if dual then
+            applySpecial(overlay.frameKind.."Friendly",safeActions,"friendly","")
+            applySpecial(overlay.frameKind.."Friendly",combatActions.friendly,"friendly",combatCondition)
+            applySpecial(overlay.frameKind,combatActions.enemy,"enemy",combatCondition)
+        else
+            applySpecial(baseScope,safeActions,"friendly","")
+            applySpecial(baseScope,combatActions.friendly,"friendly",combatCondition)
+        end
+        for _,mod in ipairs({"shift","ctrl","alt"}) do
+            local function hasOther(actions)
+                for mouseIndex=2,6 do
+                    if actions[self:CombatBindingKey(mod,mouseIndex)] then return true end
+                end
+            end
+            if not safeActions[mod] and hasOther(safeActions) then
+                safeActions[mod]={type="target"}
+            end
+            for _,relation in ipairs({"friendly","enemy"}) do
+                if not combatActions[relation][mod] and hasOther(combatActions[relation]) then
+                    combatActions[relation][mod]={type="target"}
+                end
+            end
+        end
+        local hasModifierPreview=false
+        for _,mod in ipairs({"shift","ctrl","alt"}) do
+            local safeSquare=cleanup and cleanupPreviewSquares[mod] or safePreviewSquares[mod]
+            for mouseIndex=2,6 do
+                if safeSquare then break end
+                local binding=self:CombatBindingKey(mod,mouseIndex)
+                safeSquare=(cleanup and cleanupPreviewSquares[binding]) or safePreviewSquares[binding]
+            end
+            self:ConfigureModifierPreview(overlay,"safe-"..mod,safeSquare)
+            if safeSquare then hasModifierPreview=true end
+            for _,relation in ipairs({"friendly","enemy"}) do
+                local available=click.combatButtonsByRelation[relation]
+                local combatSquare=available[mod]
+                for mouseIndex=2,6 do
+                    if combatSquare then break end
+                    combatSquare=available[self:CombatBindingKey(mod,mouseIndex)]
+                end
+                self:ConfigureModifierPreview(overlay,"combat-"..relation.."-"..mod,combatSquare)
+                if combatSquare then hasModifierPreview=true end
+            end
+        end
+        local preparedGUID=hasModifierPreview and public(unit) and unit and UnitGUID(unit) or nil
+        for _,button in ipairs({click,overlay.modifierClick}) do
+            button.preparedGUID=public(preparedGUID) and preparedGUID or nil
+        end
+        if hasModifierPreview and not overlay.modifierPreviewDriver then
+            RegisterStateDriver(overlay.modifierClick,"modpreview",self.modifierPreviewDriver)
+            overlay.modifierPreviewDriver=true
+        elseif not hasModifierPreview and overlay.modifierPreviewDriver then
+            UnregisterStateDriver(overlay.modifierClick,"modpreview")
+            overlay.modifierClick:SetAttribute("state-modpreview","none")
+            overlay.modifierPreviewDriver=nil
+        end
+        local trackerDriver=hasModifierPreview and "show" or "hide"
+        if overlay.hoverTrackerDriver~=trackerDriver then
+            RegisterStateDriver(overlay.hoverTracker,"visibility",trackerDriver)
+            overlay.hoverTrackerDriver=trackerDriver
+        end
+        if cleanup then
+            driver='[combat] hide; '
+            for _,mod in ipairs({'shift','ctrl','alt'})do
+                for mouseIndex=1,6 do
+                    if cleanupActions[self:CombatBindingKey(mod,mouseIndex)] then
+                        driver=driver..'['..modifierConditions[mod]..'] show; '
+                        break
+                    end
+                end
+            end
+            driver=driver..'hide'
+        end
+        for _,button in ipairs({click,overlay.modifierClick}) do
+            button.buffQueue=click.buffQueue
+            self:SetQueueMouseAction(button,3,click.buffQueue and (nextAction or blockedAction) or nil)
+            for _,key in ipairs({"type3","spell3","item3","macrotext3"}) do
+                button:SetAttribute("safe-"..key,button:GetAttribute(key))
+            end
+            for _,mod in ipairs({"shift","ctrl","alt"}) do
+                for mouseIndex=1,6 do
+                    local action=safeActions[self:CombatBindingKey(mod,mouseIndex)]
+                    if mouseIndex==2 and not action then action={type="togglemenu"} end
+                    self:SetMouseAction(button,mod.."-",mouseIndex,action)
+                    for _,key in ipairs({"type","spell","item","macrotext"}) do
+                        local attribute=mod.."-"..key..mouseIndex
+                        button:SetAttribute("safe-"..attribute,button:GetAttribute(attribute))
+                    end
+                end
+            end
+            for _,mod in ipairs({"shift","ctrl","alt"})do
+                for mouseIndex=1,6 do
+                    local binding=self:CombatBindingKey(mod,mouseIndex)
+                    local action=combatActions.friendly[binding]or combatActions.enemy[binding]
+                    if mouseIndex==2 and not action then action={type="togglemenu"} end
+                    for _,key in ipairs({"type","spell","item","macrotext"})do
+                        button:SetAttribute("combat-"..mod.."-"..key..mouseIndex,action and action[key]or (key=="type"and ""or nil))
+                    end
+                    for _,relation in ipairs({'friendly','enemy'})do
+                        local selected=combatActions[relation][binding]
+                        if mouseIndex==2 and not selected then selected={type="togglemenu"} end
+                        for _,key in ipairs({'type','spell','item','macrotext'})do
+                            button:SetAttribute('combat-'..relation..'-'..mod..'-'..key..mouseIndex,selected and selected[key]or(key=='type'and ''or nil))
+                        end
+                    end
+                end
+            end
+        end
+
         driver=driver:gsub("^%[combat%] hide; ","")
         if duel then
             driver=combatDriver.."hide"
@@ -987,7 +1316,13 @@ function F:Refresh(triggers)
         end
         if duel then
             for _,button in ipairs({click,overlay.modifierClick}) do
-                for _,mod in ipairs({"shift","ctrl","alt"}) do self:SetAction(button,mod.."-",combatActions[relation][mod]) end
+                for _,mod in ipairs({"shift","ctrl","alt"}) do
+                    for mouseIndex=1,6 do
+                        local action=combatActions[relation][self:CombatBindingKey(mod,mouseIndex)]
+                        if mouseIndex==2 and not action then action={type="togglemenu"} end
+                        self:SetMouseAction(button,mod.."-",mouseIndex,action)
+                    end
+                end
             end
         end
         local combatState=duel and "combat" or "[combat] combat; safe"
@@ -999,9 +1334,12 @@ function F:Refresh(triggers)
             RegisterStateDriver(overlay.modifierClick,"combat",combatState)
             overlay.modifierClick.combatState=combatState
         end
+        if overlay.modifierClick.RunAttribute then overlay.modifierClick:RunAttribute("_update-preview") end
         if not cleanup then click.combatButtons=click.combatButtonsByRelation[relation] end
         overlay.modifierClick.combatButtons=click.combatButtons
         overlay.modifierClick.combatButtonsByRelation=click.combatButtonsByRelation
+        click.safeButtons=cleanup and cleanupPreviewSquares or safePreviewSquares
+        overlay.modifierClick.safeButtons=click.safeButtons
         if frame==PlayerFrame then
             self.selfAction=keyboardAction or blockedKeyboardAction or nil
             self.selfPriorityAction=keyboardPriorityAction or blockedKeyboardPriorityAction or nil
@@ -1010,7 +1348,7 @@ function F:Refresh(triggers)
             perf.slots=perf.slots+#overlay.indicators.squares
             self:MarkPerfRefresh(perf,"buttons")
         end
-        self:LayoutIndicators(overlay.indicators,frame,self:IsSelf(unit),displayed,overlay.frameKind)
+        self:LayoutIndicators(overlay.indicators,frame,self:IsSelf(unit),displayed,overlay.frameKind,"buffs")
         if not overlay.combatLayout then
             overlay.combatLayout=CreateFrame("Frame",nil,overlay.indicators)
         end
@@ -1019,10 +1357,28 @@ function F:Refresh(triggers)
         for key,buttons in pairs(combatGroups)do
             local row=overlay.combatLayouts[key]
             if not row then row=CreateFrame('Frame',nil,overlay.indicators);overlay.combatLayouts[key]=row end
-            self:LayoutIndicators(row,frame,self:IsSelf(unit),buttons,overlay.frameKind)
+            self:LayoutIndicators(row,frame,self:IsSelf(unit),buttons,overlay.frameKind,"combat")
             if first then overlay.combatLayout=row;first=false end
         end
-        if first then self:LayoutIndicators(overlay.combatLayout,frame,self:IsSelf(unit),{},overlay.frameKind)end
+        if first then self:LayoutIndicators(overlay.combatLayout,frame,self:IsSelf(unit),{},overlay.frameKind,"combat")end
+        local combatConfig=self:FrameLayout(frame,overlay.frameKind,"combat")
+        local perRow=combatConfig.wrap and combatConfig.wrap>0 and combatConfig.wrap
+            or math.max(1,#combatDisplayed)
+        overlay.combatModifierAnchor:SetSize(perRow*combatConfig.size
+            +math.max(0,perRow-1)*self.db.spacing,combatConfig.size)
+        local firstCombatIcon=combatDisplayed[1]
+        if firstCombatIcon then
+
+
+            local side=combatConfig.grow=="left" and "RIGHT" or "LEFT"
+            local vertical=combatConfig.placement=="top" and "BOTTOM"
+                or combatConfig.placement=="bottom" and "TOP" or "CENTER"
+            local point=vertical=="CENTER" and side or vertical..side
+            overlay.combatModifierAnchor:ClearAllPoints()
+            overlay.combatModifierAnchor:SetPoint(point,firstCombatIcon,point)
+        else
+            self:PositionIconRow(overlay.combatModifierAnchor,frame,combatConfig)
+        end
         if perf then self:MarkPerfRefresh(perf,"layout") end
     end
     self:UpdateGroupedSelfIcons()

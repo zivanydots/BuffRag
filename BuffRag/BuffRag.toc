@@ -1,9 +1,9 @@
 ## Interface: 16001
-## Title: Buff Rag |cffffd200v0.2.60|r
+## Title: Buff Rag |cffffd200v0.2.61|r
 ## IconTexture: Interface\AddOns\BuffRag\Media\Icon.tga
 ## Notes: One button buff application. Ordered class buffs and bag items on Blizzard unit frames. WoW Forever.
 ## Author: Zivany Dots
-## Version: 0.2.60
+## Version: 0.2.61
 ## SavedVariables: BuffRagVersionDB
 ## SavedVariablesPerCharacter: BuffRagDB, BuffRagMinimapDB, BuffRagProfilesDB
 Libs/LibStub.lua
@@ -34,6 +34,7 @@ CombatPalette.lua
 CombatBindings.lua
 ItemBindings.lua
 CombatPage.lua
+SelfCastWarning.lua
 CombatCooldown.lua
 SingleRecipient.lua
 CombatFeedback.lua
@@ -41,5 +42,6 @@ AddonConflicts.lua
 Profiles.lua
 Launcher.lua
 Performance.lua
+HoverTrace.lua
 Help.lua
 Options.lua

@@ -53,11 +53,11 @@ function F:FindAddonConflicts()
     elseif count and api.GetAddOnName then
         for index=1,(query(count) or 0) do consider(query(api.GetAddOnName,index),nil,true) end
     end
-                                                                               
+
     consider("FelBot",nil,false)
     for name in pairs(self.loadedAddonNames or {}) do consider(name,nil,true) end
-                                                                               
-                                                                              
+
+
     if type(_G.FelBot)=="table" and type(_G.FelBot.db)=="table" then
         if #records==0 then
             local _,known=loadedState("FelBot")
@@ -98,6 +98,19 @@ function F:SuspendForAddonConflict()
     for _,overlay in pairs(self.overlays or {}) do
         RegisterStateDriver(overlay.click,"visibility","hide"); overlay.driver="hide"
         clear(overlay.click); overlay.click:Hide()
+        overlay.click.buffQueue=nil
+        RegisterStateDriver(overlay.modifierClick,"visibility","hide"); overlay.modifierDriver="hide"
+        clear(overlay.modifierClick); overlay.modifierClick:Hide()
+        if overlay.modifierPreviewDriver then
+            UnregisterStateDriver(overlay.modifierClick,"modpreview")
+            overlay.modifierPreviewDriver=nil
+        end
+        overlay.modifierClick:SetAttribute("state-modpreview","none")
+        overlay.previewHost:Hide();overlay.iconMask:Show()
+        RegisterStateDriver(overlay.queueButton,"visibility","hide");overlay.queueVisibility="hide"
+        self:SetQueueMouseAction(overlay.queueButton,1,nil)
+        self:SetQueueMouseAction(overlay.queueButton,2,nil)
+        overlay.queueButton.buffQueue=nil;overlay.queueButton:Hide()
         for _,icon in ipairs(overlay.indicators.squares) do
             RegisterStateDriver(icon,"visibility","hide"); icon.paletteVisibility="hide"
             clear(icon); icon:SetAttribute("buff-action",""); icon:SetAttribute("combat-clicks",false); icon:Hide()
@@ -141,7 +154,7 @@ function F:CheckAddonConflicts()
         return
     end
     if self.addonConflictWarned and not self.addonConflictPending then return end
-                                                                             
+
     if not self.conflictStartupReady then self.addonConflictPending=true; return end
     if InCombatLockdown() then self.addonConflictPending=true; return end
     self.addonConflictPending=nil
@@ -168,8 +181,8 @@ function F:CheckAddonConflicts()
     self.addonConflictPrompt.open:SetEnabled(not InCombatLockdown())
     self.addonConflictWarned=true
 end
-                                                                          
-                                                                              
+
+
 local watcher=CreateFrame("Frame")
 for _,event in ipairs({"ADDON_LOADED","PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED"}) do watcher:RegisterEvent(event) end
 local function check()
@@ -192,7 +205,7 @@ watcher:SetScript("OnEvent",function(_,event,name)
         end)
         C_Timer.After(5,check)
     elseif event=="PLAYER_LOGIN" then
-                                                                            
+
         F.conflictLoginSeen=true
     end
 end)

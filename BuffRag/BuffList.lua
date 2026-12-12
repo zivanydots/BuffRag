@@ -16,7 +16,7 @@ function F:CreateBuffList(panel,page)
     local reorderX,columnStep=1029,self.optionCheckboxSpacing
     local lastCheckboxX=reorderX-columnStep-(32-18)/2
     local priorityX=lastCheckboxX-(hasKeep and columnStep or 0)
-    local scopeX=priorityX-5*columnStep
+    local scopeX=priorityX-4*columnStep
     local optionWidth=hasOptions and 216 or (hasEarly and 100 or 0)
     local nameWidth=scopeX-136-optionWidth
     local earlyX=scopeX-100
@@ -28,14 +28,10 @@ function F:CreateBuffList(panel,page)
         F:FlexColumn(heading,bypassShift)
         return heading
     end
-    self:StyleOptionsTableHeading(self:AddOptionsText(page,"Queue",19,-46,60)):SetJustifyH("CENTER")
-    panel.buffQueueModifier=self:AddOptionsText(page,"",19,-64,60)
-    panel.buffQueueModifier:SetJustifyH("CENTER")
-    local bypassHeading=self:AddOptionsText(page,"Bypass Q",62,-46,66)
+    self:StyleOptionsTableHeading(self:AddOptionsText(page,"Queue",19,-64,60)):SetJustifyH("CENTER")
+    local bypassHeading=self:AddOptionsText(page,"Bypass Q",62,-64,66)
     self:StyleOptionsTableHeading(bypassHeading)
     bypassHeading:SetJustifyH("CENTER")
-    panel.buffBypassModifier=self:AddOptionsText(page,"",62,-64,66)
-    panel.buffBypassModifier:SetJustifyH("CENTER")
     local nameHeading=self:AddOptionsText(page,"Buff / Ability",90,-64,nameWidth+34-columnStep)
     self:StyleOptionsTableHeading(nameHeading)
     nameHeading:SetJustifyH("CENTER")
@@ -45,9 +41,9 @@ function F:CreateBuffList(panel,page)
         local heading=self:AddOptionsText(page,"Reapply early",earlyX,-64,90)
         self:StyleOptionsTableHeading(heading)
         heading:SetJustifyH("CENTER")
-        self:FlexColumn(heading,columnStep)
+        self:FlexColumn(heading)
     end
-    for index,label in ipairs({"Self","Party","Raid","Target","Focus"}) do column(label,scopeX+(index-1)*columnStep,nil,columnStep) end
+    for index,label in ipairs({"Self","Party","Raid","Target","Focus"}) do column(label,scopeX+(index-1)*columnStep) end
     if hasKeep then panel.keepHeading=column("Keep\nin bag",lastCheckboxX,-54) end
     local rows={}
     local search=F:CreateListSearch(page,function() panel:UpdateBuffRows();content.scroll:SetVerticalScroll(0) end)
@@ -95,8 +91,8 @@ function F:CreateBuffList(panel,page)
         row.configured=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
         row.configured:SetText("Configured in Bag Items tab")
         if hasOptions then
-                                                                          
-                                                                            
+
+
             row.extra=CreateFrame("DropdownButton",nil,row,"WowStyle1DropdownTemplate")
             row.extra:SetPoint("LEFT",scopeX-220,0); row.extra:SetSize(148,26)
             row.extra:SetDefaultText("Choose hand")
@@ -110,12 +106,35 @@ function F:CreateBuffList(panel,page)
         end
         row.queue=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
         row.queue:SetPoint("LEFT",30,0)
-        row.queue:SetScript("OnClick",function() F:SetBuffQueue(row.key,row.queue:GetChecked()) end)
+        row.queue:SetScript("OnClick",function()
+            if row.key=="items" then F:SetItemsEnabled(row.queue:GetChecked())
+            else F:SetBuffQueue(row.key,row.queue:GetChecked()) end
+        end)
         row.queue:SetScript("OnEnter",function()
-            GameTooltip:SetOwner(row.queue,"ANCHOR_RIGHT"); GameTooltip:SetText("Standard queue")
-            GameTooltip:AddLine(F:QueueHelp(),.8,.8,.8,true); GameTooltip:Show()
+            GameTooltip:SetOwner(row.queue,"ANCHOR_RIGHT")
+            if row.key=="items" then
+                GameTooltip:SetText("Enable Bag Items in Buff Mode")
+                GameTooltip:AddLine("Turn all Bag Items actions in Buff Mode on or off together. Combat Mode has its own Bag Items switch.",.8,.8,.8,true)
+            else
+                GameTooltip:SetText("Standard queue")
+                GameTooltip:AddLine(F:QueueHelp(),.8,.8,.8,true)
+            end
+            GameTooltip:Show()
         end)
         row.queue:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        row.collapseItems=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
+        row.collapseItems:SetPoint("LEFT",earlyX,0)
+        row.collapseItems.text:SetText("One icon")
+        row.collapseItems:SetScript("OnClick",function()
+            F:SetCollapseBagItems(row.collapseItems:GetChecked())
+        end)
+        row.collapseItems:SetScript("OnEnter",function()
+            GameTooltip:SetOwner(row.collapseItems,"ANCHOR_RIGHT")
+            GameTooltip:SetText("Collapse Bag Items")
+            GameTooltip:AddLine("Always show one bag icon for this frame's Bag Items. They also combine automatically when the icon limit is exceeded. Left-click uses the next queued item; right-click opens a list of enabled items to choose from.",.8,.8,.8,true)
+            GameTooltip:Show()
+        end)
+        row.collapseItems:SetScript("OnLeave",function() GameTooltip:Hide() end)
         row.scopes={}
         for column,scope in ipairs({"self","party","raid","target","focus"}) do
             local key=scope
@@ -157,16 +176,14 @@ function F:CreateBuffList(panel,page)
             GameTooltip:Show()
         end)
         F:FlexName(row.label,columnStep);F:FlexRow(row)
-        if row.early then F:FlexColumn(row.early,columnStep)end
-        for _,control in pairs(row.scopes)do F:FlexColumn(control,columnStep)end
+        if row.early then F:FlexColumn(row.early)end
+        for _,control in pairs(row.scopes)do F:FlexColumn(control)end
         if row.keep then F:FlexColumn(row.keep)end
-        if row.extra then F:FlexColumn(row.extra,columnStep)end
+        if row.extra then F:FlexColumn(row.extra)end
         rows[index]=row
     end
     function panel:UpdateBuffRows()
-        self.buffQueueModifier:SetText("("..F.db.frameModifier:upper()..")")
-        self.buffBypassModifier:SetText("("..F.db.priorityModifier:upper()..")")
-        bypassHeading:SetShown(F.db.bypassEnabled);self.buffBypassModifier:SetShown(F.db.bypassEnabled)
+        bypassHeading:SetShown(F.db.bypassEnabled)
         local nameX=F.db.bypassEnabled and 168 or 124
         nameHeading:ClearAllPoints();nameHeading:SetPoint("TOPLEFT",page,"TOPLEFT",nameX-34,-64)
         local query=search.query or ""
@@ -206,7 +223,10 @@ function F:CreateBuffList(panel,page)
                 row.available=available
                 row.label:SetText(entry.label)
                 F:ResizeRowNameTooltip(row.label)
-                if entry.kind=="items" then F:CenterItemPlaceholder(row,nameX,row.up) end
+                if entry.kind=="items" then
+                    F:CenterItemPlaceholder(row,nameX,row.up)
+                    row.configured:SetPoint("RIGHT",row.collapseItems,"LEFT",-8,0)
+                end
                 local poisonItem=entry.kind=="poison" and F:PoisonItem(entry)
                 row.icon:SetTexture(poisonItem and C_Item.GetItemIconByID(poisonItem) or (entry.kind=="items" and F.itemsIcon or C_Spell.GetSpellTexture(id or entry.ids[1])) or "Interface\\Icons\\INV_Misc_QuestionMark")
                 row.icon:SetDesaturated(not available)
@@ -232,9 +252,12 @@ function F:CreateBuffList(panel,page)
                     row.keep:SetEnabled(editable and repeatable)
                 end
                 row.priority:SetShown(F.db.bypassEnabled and entry.kind~="items")
-                row.queue:SetShown(entry.kind~="items")
-                row.queue:SetChecked(F.db.standardQueue[key]~=false)
-                row.queue:SetEnabled(editable and not entry.manual)
+                row.queue:Show()
+                row.collapseItems:SetShown(entry.kind=="items")
+                row.collapseItems:SetChecked(F.db.collapseBagItems)
+                row.collapseItems:SetEnabled(editable)
+                row.queue:SetChecked(entry.kind=="items" and F.db.itemsEnabled or entry.kind~="items" and F.db.standardQueue[key]~=false)
+                row.queue:SetEnabled(editable and (entry.kind=="items" or not entry.manual))
                 row.priority:SetChecked(F.db.priorityBuffs[key])
                 row.priority:SetEnabled(editable and not entry.manual)
                 local movable=editable and not self.buffSearching

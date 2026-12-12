@@ -6,40 +6,86 @@ local function castID(value)
         or (type(value)=="number" and value>0 and value<math.huge and value==math.floor(value))
 end
 
-                                                                             
-                                                                          
+
+
 function F:CreateCastFeedbackVisual(button)
     local layer=CreateFrame("Frame",nil,button)
     layer:SetAllPoints(button); layer:SetFrameLevel(button:GetFrameLevel()+3)
     local mark=layer:CreateTexture(nil,"OVERLAY"); mark:SetAllPoints(layer); mark:SetAlpha(0)
     button.castFeedbackMark=mark
-    layer:SetScript("OnUpdate",function()
-        if not button.feedbackFadeStart then return end
-        local alpha=math.max(0,1-(GetTime()-button.feedbackFadeStart)/button.feedbackFadeDuration)
-        mark:SetAlpha(alpha)
-        if alpha==0 then button.feedbackFadeStart=nil end
-    end)
+    layer:SetScript("OnUpdate",function() F:UpdateCastFeedbackFade(button) end)
+end
+
+function F:UpdateCastFeedbackFade(button)
+    if not button.feedbackFadeStart then return end
+    local alpha=math.max(0,1-(GetTime()-button.feedbackFadeStart)/button.feedbackFadeDuration)
+    button.castFeedbackMark:SetAlpha(alpha)
+    local preview=button.modifierPreviewVisual
+    if preview and preview.feedbackMark and not preview.selfCastBadge then preview.feedbackMark:SetAlpha(alpha) end
+    if alpha==0 then button.feedbackFadeStart=nil end
 end
 
 function F:SetIconFeedback(button,state)
     button.castFeedbackState=state
     local mark=button.castFeedbackMark
     if not mark then return end
+    local preview=button.modifierPreviewVisual
+    local previewMark=preview and not preview.selfCastBadge and preview.feedbackMark
     button.feedbackFadeStart=nil
+    if state=="success" or state=="failed" or state=="unknown" then
+        button.activeCastGUID,button.activeChannel=nil,nil
+        button.cooldownGeneration=nil
+        self:UpdateCombatCooldown(button)
+        self:FinishModifierCastHold(button,state)
+    end
     if (state~="success" and state~="failed")
         or (not button.feedbackExample and (not self.db or not self.db.combatFeedback)) then
         mark:SetAlpha(0)
+        if previewMark then previewMark:SetAlpha(0) end
         return
     end
-    mark:SetTexture(state=="success" and "Interface\\RaidFrame\\ReadyCheck-Ready" or "Interface\\RaidFrame\\ReadyCheck-NotReady")
+    local texture=state=="success" and "Interface\\RaidFrame\\ReadyCheck-Ready" or "Interface\\RaidFrame\\ReadyCheck-NotReady"
+    mark:SetTexture(texture)
     mark:SetAlpha(1)
+    if previewMark then previewMark:SetTexture(texture);previewMark:SetAlpha(1) end
     if not button.feedbackExample then
         button.feedbackFadeStart=GetTime()
         button.feedbackFadeDuration=self:GCDSeconds()
     end
 end
 
+function F:FinishModifierCastHold(button,state)
+    local hold=button.castHoldVisual
+    if not hold then return end
+    local showMark=self.db and self.db.combatFeedback and (state=="success" or state=="failed")
+    local texture=state=="success" and "Interface\\RaidFrame\\ReadyCheck-Ready"
+        or "Interface\\RaidFrame\\ReadyCheck-NotReady"
+    if showMark then
+        hold.feedbackMark:SetTexture(texture)
+    end
+    local badge=hold.selfCastBadge
+    hold.feedbackMark:SetAlpha(not badge and showMark and 1 or 0)
+    if badge then
+        if showMark then badge.mark:SetTexture(texture) end
+        badge.mark:SetAlpha(showMark and 1 or 0)
+        hold.badgeResult=showMark
+    end
+    hold.fadeStart=GetTime()
+    hold.fadeDuration=self:GCDSeconds()
+    button.activeCastGUID,button.activeChannel=nil,nil
+    hold.activeCastGUID,hold.activeChannel=nil,nil
+    hold.castTimerPending=false
+    hold.cooldownGeneration=nil
+    self:UpdateCombatCooldown(hold)
+    self:RefreshSelfModifierCastBadge(hold)
+end
+
 function F:ClearIconFeedback(button)
+    local hold=button.castHoldVisual
+    if hold and hold.sourceSquare==button then
+        hold:Hide();hold.sourceSquare=nil;hold.fadeStart=nil
+        button.castHoldVisual=nil
+    end
     local attempt=button.castFeedbackAttempt
     if attempt then
         if not attempt.finished and attempt.outcome=="pending" then
@@ -63,8 +109,8 @@ function F:ResolveCastFeedbackIDs(candidate)
     end
     local function spell(id)
         if not add(id) then return end
-                                                                               
-                                                                             
+
+
         for _,resolver in ipairs({C_Spell.GetBaseSpell or false,C_Spell.GetOverrideSpell or false}) do
             if resolver then local ok,alias=pcall(resolver,id); if ok then add(alias) end end
         end
@@ -99,21 +145,28 @@ function F:ResolveCastFeedbackIDs(candidate)
 end
 
 function F:PrepareCastFeedback(button,candidate,allowed)
-    self:ClearIconFeedback(button)
+    local previous=button.castFeedbackSource
+    local hold=button.castHoldVisual
+    local keepHold=hold and hold:IsShown() and previous
+        and previous.key==candidate.key and previous.spellID==candidate.spellID
+        and previous.itemID==candidate.itemID and previous.unit==candidate.unit
+    if not keepHold then self:ClearIconFeedback(button) end
     button.castFeedbackAllowed=allowed
+    button.castHoldEligible=false
     button.cooldownGeneration=nil
-    button.castFeedbackSource={key=candidate.key,spellID=candidate.spellID,itemID=candidate.itemID,creation=candidate.creation,pet=candidate.pet}
+    button.castFeedbackSource={key=candidate.key,spellID=candidate.spellID,itemID=candidate.itemID,
+        unit=candidate.unit,creation=candidate.creation,pet=candidate.pet}
     local ids=self:ResolveCastFeedbackIDs(button.castFeedbackSource)
     button.castFeedbackIDs=ids
 end
 
 function F:BeginIconCast(button,mouseButton,down)
     if not public(mouseButton) or mouseButton~="LeftButton" or not public(down) or down then return end
-    if (not InCombatLockdown()and not self:IsDuelCombat() and not button.cleanupOnly and not button.outOfCombat)or self.testUI or not self.db or not self.db.combatClicks or not button.castFeedbackAllowed then return end
+    if (not InCombatLockdown()and not self:IsDuelCombat() and not button.cleanupOnly and not button.outOfCombat)or self.testUI or not self.db or not self.db.combatClicks or (not button.castFeedbackAllowed and not button.castHoldEligible) then return end
     self:ClearIconFeedback(button)
     self.cooldownGeneration=(self.cooldownGeneration or 0)+1
-                                                                             
-                                                                        
+
+
     if button.castFeedbackSource then button.castFeedbackIDs=self:ResolveCastFeedbackIDs(button.castFeedbackSource) end
     local attempt={actor=button.pet and "pet"or "player",button=button,clicked=GetTime(),name=button.buffName or "spell/item",outcome="pending",events={},ids=button.castFeedbackIDs or {}}
     local expected={}
@@ -126,7 +179,7 @@ function F:BeginIconCast(button,mouseButton,down)
     button.castFeedbackAttempt=attempt
     self.feedbackAttempts=self.feedbackAttempts or {}; self.feedbackAttempts[button]=attempt
     self:SetIconFeedback(button,"pending")
-                                                                            
+
     C_Timer.After(20,function()
         if not attempt.finished and button.castFeedbackAttempt==attempt then
             attempt.finished=true
@@ -178,14 +231,45 @@ function F:CastFeedbackEvent(event,unit,arg2,arg3,arg4)
         local guidInfo=availability(guid)..(public(guid) and (" ("..type(guid)..")") or "")
         last.events[#last.events+1]=string.format("+%.3fs ",GetTime()-last.clicked)..event..": unit="..unitInfo..", cast ID="..guidInfo..", spell="..spell..(sent and (", recipient="..availability(arg2)) or "")
     end
-    if not public(unit)or(unit~="player"and unit~="pet")or(not InCombatLockdown()and not self:IsDuelCombat() and not(last and last.button.cleanupOnly))then return end
-    if event=="UNIT_SPELLCAST_START"or event=="UNIT_SPELLCAST_CHANNEL_START"or event=="UNIT_SPELLCAST_STOP"or event=="UNIT_SPELLCAST_CHANNEL_STOP"then
-        if last and (last.actor or "player")==unit and castID(arg2)and last.guid==arg2 and public(arg3)and last.ids[arg3]then
-            local start=event=="UNIT_SPELLCAST_START"or event=="UNIT_SPELLCAST_CHANNEL_START"
-            last.button.activeCastGUID=start and arg2 or nil
-            last.button.activeChannel=event=="UNIT_SPELLCAST_CHANNEL_START"
+    if not public(unit)or(unit~="player"and unit~="pet")or(not InCombatLockdown()and not self:IsDuelCombat()
+        and not(last and (last.button.cleanupOnly or last.button.outOfCombat)))then return end
+    local start=event=="UNIT_SPELLCAST_START"or event=="UNIT_SPELLCAST_CHANNEL_START"
+    local update=event=="UNIT_SPELLCAST_DELAYED"or event=="UNIT_SPELLCAST_CHANNEL_UPDATE"
+    local stop=event=="UNIT_SPELLCAST_STOP"or event=="UNIT_SPELLCAST_CHANNEL_STOP"
+    if start or update or stop then
+        local attempt=castID(arg2)and self.feedbackByCast and self.feedbackByCast[arg2]
+        if not attempt and last and last.guid==arg2 then attempt=last end
+
+
+        if not attempt and start and castID(arg2)and public(arg3)and type(arg3)=="number" then
+            local ambiguous=false
+            for _,pending in pairs(self.feedbackAttempts or {}) do
+                if not pending.finished and not pending.guid and (pending.actor or "player")==unit
+                    and pending.ids[arg3] and GetTime()-pending.clicked<=1 then
+                    if attempt then ambiguous=true;break end
+                    attempt=pending
+                end
+            end
+            if not ambiguous and attempt then
+                attempt.guid,attempt.spellID=arg2,arg3
+                self.feedbackByCast=self.feedbackByCast or {}
+                self.feedbackByCast[arg2]=attempt
+            else attempt=nil end
+        end
+        if attempt and (attempt.actor or "player")==unit and castID(arg2)
+            and attempt.guid==arg2 and public(arg3)and type(arg3)=="number"and attempt.ids[arg3] then
+            attempt.button.activeCastGUID=(start or update)and arg2 or nil
+            attempt.button.activeChannel=(event=="UNIT_SPELLCAST_CHANNEL_START"or event=="UNIT_SPELLCAST_CHANNEL_UPDATE")
             self.cooldownGeneration=(self.cooldownGeneration or 0)+1
-            self:UpdateCombatCooldown(last.button)
+            self:UpdateCombatCooldown(attempt.button)
+            local hold=attempt.button.castHoldVisual
+            if hold then
+                hold.activeCastGUID,hold.activeChannel=attempt.button.activeCastGUID,attempt.button.activeChannel
+                hold.cooldownGeneration=nil
+                self:UpdateCombatCooldown(hold)
+                self:RefreshSelfModifierCastBadge(hold)
+            end
+            if stop and not attempt.finished then self:FinishModifierCastHold(attempt.button,"unknown") end
         end
         return
     end
@@ -198,9 +282,14 @@ function F:CastFeedbackEvent(event,unit,arg2,arg3,arg4)
         local current=self.feedbackClickWindow
         if current and GetTime()-current.clicked>.1 then current=nil end
         if current and (current.actor or "player")==unit and current.ids[id] then current.sentObserved=true end
-                                                                           
-                                                                             
-                                                                        
+        local prior=self.feedbackByCast and self.feedbackByCast[guid]
+        if prior and prior.guid==guid and prior.spellID==id then
+            prior.sentObserved=true
+            return
+        end
+
+
+
         local match
         for button,attempt in pairs(self.feedbackAttempts or {}) do
             if (attempt.actor or "player")==unit and not attempt.finished and not attempt.guid and GetTime()-attempt.clicked<=1
@@ -230,9 +319,9 @@ function F:CastFeedbackEvent(event,unit,arg2,arg3,arg4)
     end
     local readableGUID=castID(guid)
     local attempt=readableGUID and self.feedbackByCast and self.feedbackByCast[guid]
-                                                                          
-                                                                          
-                                                                              
+
+
+
     if not attempt then
         local current=self.feedbackClickWindow
         if current and (current.actor or "player")==unit and GetTime()-current.clicked<=.1 and not current.finished
@@ -258,7 +347,8 @@ end
 local events=CreateFrame("Frame")
 for _,event in ipairs({"UNIT_SPELLCAST_SENT","UNIT_SPELLCAST_SUCCEEDED","UNIT_SPELLCAST_FAILED",
     "UNIT_SPELLCAST_FAILED_QUIET","UNIT_SPELLCAST_INTERRUPTED","PLAYER_REGEN_ENABLED",
-    "UNIT_SPELLCAST_START","UNIT_SPELLCAST_STOP","UNIT_SPELLCAST_CHANNEL_START","UNIT_SPELLCAST_CHANNEL_STOP"}) do
+    "UNIT_SPELLCAST_START","UNIT_SPELLCAST_DELAYED","UNIT_SPELLCAST_STOP",
+    "UNIT_SPELLCAST_CHANNEL_START","UNIT_SPELLCAST_CHANNEL_UPDATE","UNIT_SPELLCAST_CHANNEL_STOP"}) do
     pcall(events.RegisterEvent,events,event)
 end
 events:SetScript("OnEvent",function(_,event,...) F:CastFeedbackEvent(event,...) end)

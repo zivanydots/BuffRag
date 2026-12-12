@@ -1,6 +1,9 @@
 local _, F = ...
 
 local layouts = F.frameIconLayouts
+local function sizeKey(kind,mode)
+    return mode=="combat" and F.combatFrameSizeKeys[kind] or layouts[kind][4]
+end
 
 local function sizeIsLinked(kind)
     return kind~="drTarget" and kind~="drFocus" and kind~="drNameplate"
@@ -9,12 +12,15 @@ end
 
 local function setLinkedSizes(size)
     for kind,keys in pairs(layouts) do
-        if sizeIsLinked(kind) then F.db[keys[4]]=size end
+        if sizeIsLinked(kind) then
+            F.db[keys[4]]=size
+            if F.combatFrameSizeKeys[kind] then F.db[F.combatFrameSizeKeys[kind]]=size end
+        end
     end
 end
 
 function F:CreateFrameIconOptions(panel)
-    local window=self:CreateFloatingOptions("BuffRagFrameIconOptions",492,488)
+    local window=self:CreateFloatingOptions("BuffRagFrameIconOptions",492,385)
     window.scope,window.kind,window.partyStyle,window.mode="self","self","party","buffs"
     window.drScope="target"
     local title=CreateFrame("Frame",nil,window)
@@ -22,7 +28,7 @@ function F:CreateFrameIconOptions(panel)
     title:SetPoint("TOPRIGHT",-1,-1)
     title:SetWidth(490)
     title:SetHeight(32)
-    window:MakeDraggable(title)
+    title:EnableMouse(false)
     self:AddOptionsHeadingText(title,"Configure Frame Icons",10,-9)
     local close=CreateFrame("Button",nil,title,"UIPanelButtonTemplate,SecureActionButtonTemplate")
     close:SetSize(22,22)
@@ -95,13 +101,19 @@ function F:CreateFrameIconOptions(panel)
 
     local controls=CreateFrame("Frame",nil,window)
     controls:SetSize(466,340)
-    window:MakeDraggable(controls)
+    controls:EnableMouse(false)
     local function change(index,value)
         if window.syncing or InCombatLockdown() then return end
-        if index==8 or index==9 then window.wrapPreviewKind=window.kind end
+        if index==8 or index==9 or index==10 then window.wrapPreviewKind=window.kind end
         local keys=layouts[window.kind]
-        if index==4 and sizeIsLinked(window.kind) then setLinkedSizes(value)
-        else F.db[keys[index]]=value end
+        if index==4 then
+            window.manualSizeModes=window.manualSizeModes or {}
+            window.manualSizeModes[window.kind..":"..window.mode]=true
+            if sizeIsLinked(window.kind) then setLinkedSizes(value)
+            else F.db[sizeKey(window.kind,window.mode)]=value end
+        else
+            F.db[keys[index]]=value
+        end
         F:NormalizeFrameIconOffsets(F.db,window.kind)
         window:Sync()
         F:Refresh()
@@ -129,11 +141,11 @@ function F:CreateFrameIconOptions(panel)
     end
     local syncAnchor,anchorMenu=dropdown("Anchor",1,0,{{"Left","left"},{"Right","right"},{"Top","top"},{"Bottom","bottom"},{"Center","center"}})
     local syncGrow,growMenu=dropdown("Icon stack grow direction",7,244,{{"Left","left"},{"Right","right"}})
-    local syncWrapDirection,wrapDirectionMenu,wrapDirectionLabel=dropdown("Additional rows",9,244,{{"Above","above"},{"Below","below"},{"Centered","center"}},-263)
+    local syncWrapDirection,wrapDirectionMenu,wrapDirectionLabel=dropdown("Additional row position",9,244,{{"Above","above"},{"Below","below"},{"Centered","center"}},-171)
     wrapDirectionMenu:SetScript("OnEnter",function()
         GameTooltip:SetOwner(wrapDirectionMenu,"ANCHOR_RIGHT")
-        GameTooltip:SetText("Additional rows")
-        GameTooltip:AddLine("Above or Below keeps the first row in place. Centered shifts existing icons as new rows appear.",.8,.8,.8,true)
+        GameTooltip:SetText("Additional row position")
+        GameTooltip:AddLine("Above or Below keeps the first row in place. Centered shifts existing icons when the second row appears.",.8,.8,.8,true)
         GameTooltip:Show()
     end)
     wrapDirectionMenu:SetScript("OnLeave",function()GameTooltip:Hide()end)
@@ -170,36 +182,20 @@ function F:CreateFrameIconOptions(panel)
         _G[name.."Low"]:SetText(min)
         _G[name.."High"]:SetText(max)
         control:SetScript("OnValueChanged",function(_,value)
-            local reverse=index==5 and F.db[layouts[window.kind][1]]=="left"
-            change(index,math.floor((reverse and -value or value)+.5))
+            change(index,math.floor(value+.5))
         end)
         sliders[index]=function()
             local keys=layouts[window.kind]
-            local anchor=F.db[keys[1]]
-            local value=F.db[keys[index]]
-            if index==5 or index==6 then
-                local minX,maxX,minY,maxY=F:FrameIconOffsetBounds(anchor,F.db[keys[3]])
-                local low,high=minY,maxY
-                if index==5 then
-                    low,high=minX,maxX
-                    if anchor=="left" then low,high,value=-maxX,-minX,-value end
-                end
-                control:SetMinMaxValues(low,high)
-                _G[name.."Low"]:SetText(low)
-                _G[name.."High"]:SetText(high)
-            end
+            local value=F.db[index==4 and sizeKey(window.kind,window.mode) or keys[index]]
             control:SetValue(value)
             _G[name.."Text"]:SetText(label..": "..(index==8 and value==0 and "No wrap" or value))
         end
         return control
     end
     local sizeSlider=slider("Size","Icon size",4,10,40,4,-74,207)
-    self:AddOptionsText(controls,"Click a preview icon to select its frame. Drag to position.",4,-115,450)
-    local horizontal=slider("Horizontal","Horizontal position",5,-400,200,4,-148,450)
-    local vertical=slider("Vertical","Vertical position",6,-200,200,4,-199,450)
-    local wrapHeading=self:AddOptionsHeadingText(controls,"Icon wrapping",4,-237)
-    local wrap=slider("Wrap","Icons per row",8,0,15,4,-278,207)
-    local gap=slider("Gap","Gap from frame",3,0,80,4,-329,207)
+    local dragHint=self:AddOptionsText(controls,"",4,-115,450)
+    local wrapHeading=self:AddOptionsHeadingText(controls,"Icon wrapping",4,-143)
+    local wrap=slider("Wrap","Icons per row",8,0,15,4,-186,207)
     _G.BuffRagFrameIconWrapLow:SetText("Off")
     wrap:SetScript("OnEnter",function()
         GameTooltip:SetOwner(wrap,"ANCHOR_RIGHT")
@@ -208,10 +204,31 @@ function F:CreateFrameIconOptions(panel)
         GameTooltip:Show()
     end)
     wrap:SetScript("OnLeave",function()GameTooltip:Hide()end)
+    local collapseSecondRow=CreateFrame("CheckButton",nil,controls,"UICheckButtonTemplate")
+    collapseSecondRow:SetSize(22,22)
+    collapseSecondRow:SetPoint("TOPLEFT",4,-225)
+    collapseSecondRow.text:SetText("Use additional row before collapse")
+    collapseSecondRow:SetScript("OnClick",function()
+        change(10,collapseSecondRow:GetChecked()==true)
+    end)
+    collapseSecondRow:SetScript("OnEnter",function()
+        GameTooltip:SetOwner(collapseSecondRow,"ANCHOR_RIGHT")
+        GameTooltip:SetText("Additional row before collapse")
+        GameTooltip:AddLine("On: show up to twice Icons per row. Off: use one row. When the limit is exceeded, Bag Items combine first, then queued buffs collapse into a numbered icon if needed. Other manual icons stay visible.",.8,.8,.8,true)
+        GameTooltip:Show()
+    end)
+    collapseSecondRow:SetScript("OnLeave",function()GameTooltip:Hide()end)
     local linked=CreateFrame("CheckButton",nil,controls,"UICheckButtonTemplate")
     linked:SetSize(22,22)
     linked:SetPoint("LEFT",sizeSlider,"RIGHT",33,0)
-    linked.text:SetText("Link icon sizes across frames")
+    linked.text:SetText("Link sizes across modes and frames")
+    linked:SetScript("OnEnter",function()
+        GameTooltip:SetOwner(linked,"ANCHOR_RIGHT")
+        GameTooltip:SetText("Link icon sizes")
+        GameTooltip:AddLine("When linked, changing an icon size also changes it in Buff Mode and Combat Mode on the other linked frame types. Unlink to set each mode and frame size separately.",.8,.8,.8,true)
+        GameTooltip:Show()
+    end)
+    linked:SetScript("OnLeave",function() GameTooltip:Hide() end)
     linked:SetScript("OnClick",function()
         if InCombatLockdown() then return end
         local checked=not not linked:GetChecked()
@@ -222,19 +239,20 @@ function F:CreateFrameIconOptions(panel)
             F.db.linkIconSizes=checked
             if not checked then F.db.linkRaidIconSize=false end
         end
-        if checked then setLinkedSizes(F.db[layouts[window.kind][4]]) end
+        if checked then setLinkedSizes(F.db[sizeKey(window.kind,window.mode)]) end
         window:Sync()
         F:Refresh()
     end)
 
-    local status=self:AddOptionsText(controls,"",4,-311,450)
-    local legend=self:AddOptionsText(window,"Blue icons indicate the enabled buff icon layout, while orange icons indicate the enabled combat icon layout.",12,-424,466)
+    local status=self:AddOptionsText(controls,"",4,-225,450)
+    local legend=self:AddOptionsText(window,"Blue icons indicate the enabled buff icon layout, while orange icons indicate the enabled combat icon layout.",12,-326,466)
     local defaults=CreateFrame("Button",nil,window,"UIPanelButtonTemplate")
     defaults:SetSize(92,22)
     defaults:SetPoint("BOTTOMLEFT",12,9)
     defaults:SetText("Defaults")
     defaults:SetScript("OnClick",function()
         window.raidPreviewSize=10
+        window.manualSizeModes={}
         F:ResetFrameIconDefaults()
         window:Sync()
     end)
@@ -247,6 +265,7 @@ function F:CreateFrameIconOptions(panel)
         window:SetScript("OnUpdate",nil)
         F:CopyFrameIconOptions(window.sessionOptions,F.db)
         window.raidPreviewSize=window.sessionRaidPreviewSize
+        window.manualSizeModes={}
         window:Sync()
         F:Refresh()
     end)
@@ -257,21 +276,42 @@ function F:CreateFrameIconOptions(panel)
     save:SetScript("OnClick",function() F:SaveFrameIconOptions() end)
     window.save=save
 
+    function window:SelectPreviewFrame(kind)
+        if InCombatLockdown() or not F.testUI or not self:IsShown() then return end
+        if self.mode=="dr" then
+            local scope=(kind=="drNameplate" or kind=="nameplate") and "nameplate"
+                or (kind=="drFocus" or kind=="focus") and "focus"
+                or (kind=="drTarget" or kind=="target") and "target"
+            if not scope or self.drScope==scope then return end
+            self.drScope=scope
+        else
+            local scope=(kind=="party" or kind=="raidParty") and "party" or kind
+            if scope~="self" and scope~="party" and scope~="raid"
+                and scope~="target" and scope~="focus" then return end
+            if self.scope==scope and (scope~="party" or self.partyStyle==kind) then return end
+            self.scope=scope
+            if scope=="party" then self.partyStyle=kind end
+        end
+        self.wrapPreviewKind=nil
+        self:Sync()
+        F:RefreshTestUI()
+    end
+
     function window:StartIconDrag(row)
         if InCombatLockdown() or not F.testUI then return end
         local kind=row.previewKind
-        if kind~=self.kind then
-            if self.mode=="dr" then self.drScope=kind=="drNameplate" and "nameplate" or kind=="drFocus" and "focus" or "target"
-            elseif kind=="party" or kind=="raidParty" then self.scope,self.partyStyle="party",kind
-            else self.scope=kind end
-            self:Sync()
-            F:RefreshTestUI()
-        end
+        self:SelectPreviewFrame(kind)
         local keys=layouts[kind]
+        local frame
+        for owner,preview in pairs(F.previews) do
+            if preview==row then frame=owner;break end
+        end
+        if not frame then return end
         local x,y=GetCursorPosition()
+        local centerX,centerY=row:GetCenter()
+        if not centerX or not centerY then return end
         local scale=row:GetEffectiveScale()
-        local baseX,baseY=F.db[keys[5]],F.db[keys[6]]
-        local direction=F.db[keys[1]]=="left" and -1 or 1
+        centerX,centerY=centerX*scale,centerY*scale
         local changed=false
         self:SetScript("OnUpdate",function()
             if InCombatLockdown() or self.kind~=kind or not IsMouseButtonDown("LeftButton") then
@@ -280,18 +320,83 @@ function F:CreateFrameIconOptions(panel)
                 return
             end
             local cursorX,cursorY=GetCursorPosition()
+            if math.abs(cursorX-x)+math.abs(cursorY-y)<3 then return end
+            local oldAnchor,oldAlign,oldGrow=F.db[keys[1]],F.db[keys[2]],F.db[keys[7]]
             local oldX,oldY=F.db[keys[5]],F.db[keys[6]]
-            F.db[keys[5]]=math.floor(baseX+(cursorX-x)/scale*direction+.5)
-            F.db[keys[6]]=math.floor(baseY+(cursorY-y)/scale+.5)
-            F:NormalizeFrameIconOffsets(F.db,kind)
-            if F.db[keys[5]]==oldX and F.db[keys[6]]==oldY then return end
+            local oldWrap=keys[9] and F.db[keys[9]]
+            local canAutoSize=not sizeIsLinked(kind) and not (self.manualSizeModes and self.manualSizeModes[kind..":"..self.mode])
+            F:PlaceDraggedIconRow(row,frame,kind,self.mode,centerX+cursorX-x,centerY+cursorY-y,canAutoSize)
+            if F.db[keys[5]]==oldX and F.db[keys[6]]==oldY and F.db[keys[1]]==oldAnchor
+                and F.db[keys[2]]==oldAlign and F.db[keys[7]]==oldGrow
+                and (not keys[9] or F.db[keys[9]]==oldWrap) then return end
             changed=true
-            self.syncing=true
-            sliders[5]();sliders[6]()
-            self.syncing=false
-            for frame,preview in pairs(F.previews) do
-                if preview.previewKind==kind and preview:IsShown() then F:PositionIconRow(preview,frame,F:FrameLayout(frame,kind)) end
+            for owner,preview in pairs(F.previews) do
+                if preview~=row and preview.previewKind==kind and preview:IsShown() then
+                    F:LayoutIndicators(preview,owner,false,preview.displayOrder or {},kind,self.mode)
+                end
             end
+            self:Sync()
+        end)
+    end
+
+    function window:StartModifierDrag(handle)
+        if InCombatLockdown() or not F.testUI or handle.previewKind~=self.kind
+            or handle.previewMode~=self.mode or F:FixedPortraitModifier(handle.previewKind) then return end
+        local frame=handle.ownerFrame
+        local cursorX,cursorY=GetCursorPosition()
+        local iconX,iconY=handle:GetCenter()
+        local frameX,frameY=frame:GetCenter()
+        if not iconX or not frameX then return end
+        local iconScale,frameScale=handle:GetEffectiveScale(),frame:GetEffectiveScale()
+        local kind,mode,modifier=handle.previewKind,handle.previewMode,handle.modifier
+        local layout=F:ModifierPreviewLayout(kind)
+        local grouped=layout~="separate"
+        local origins={}
+        if grouped then
+            local centerX,centerY=F:DefaultModifierPreviewCenter(frame)
+            local size=handle:GetWidth()
+            local step=layout=="row" and size+2 or 0
+            for index,key in ipairs({"shift","ctrl","alt"}) do
+                local x,y=F:ModifierIconPosition(kind,mode,key)
+                origins[key]={x or centerX+(index-2)*step,y or centerY}
+            end
+        end
+        local changed=false
+        self:SetScript("OnUpdate",function()
+            if InCombatLockdown() or self.kind~=kind or self.mode~=mode
+                or not IsMouseButtonDown("LeftButton") then
+                self:SetScript("OnUpdate",nil)
+                if changed and not InCombatLockdown() then
+                    F:UpdateSaveButton()
+                    F:Refresh()
+                end
+                return
+            end
+            local x,y=GetCursorPosition()
+            if math.abs(x-cursorX)+math.abs(y-cursorY)<3 and not changed then return end
+            if grouped then
+                local dx,dy=(x-cursorX)/frameScale,(y-cursorY)/frameScale
+                for key,position in pairs(origins) do
+                    F:SetModifierIconPosition(kind,mode,key,position[1]+dx,position[2]+dy)
+                end
+                for key,icon in pairs(handle.ownerRow.modifierHandles) do
+                    if icon:IsShown() then
+                        local savedX,savedY=F:ModifierIconPosition(kind,mode,key)
+                        icon:ClearAllPoints()
+                        icon:SetPoint("CENTER",frame,"CENTER",savedX,savedY)
+                    end
+                end
+            else
+                local desiredX=iconX*iconScale+x-cursorX
+                local desiredY=iconY*iconScale+y-cursorY
+                local offsetX=(desiredX-frameX*frameScale)/frameScale
+                local offsetY=(desiredY-frameY*frameScale)/frameScale
+                F:SetModifierIconPosition(kind,mode,modifier,offsetX,offsetY)
+                local savedX,savedY=F:ModifierIconPosition(kind,mode,modifier)
+                handle:ClearAllPoints()
+                handle:SetPoint("CENTER",frame,"CENTER",savedX,savedY)
+            end
+            changed=true
         end)
     end
 
@@ -320,8 +425,10 @@ function F:CreateFrameIconOptions(panel)
         local kind=dr and F.drLayoutKinds[self.drScope] or (self.scope=="party" and self.partyStyle or self.scope)
         if kind~=self.kind then closeMenus() end
         self.kind=kind
-        local anchor=F.db[layouts[kind][1]]
-        local verticalAnchor=anchor=="top" or anchor=="bottom"
+        dragHint:SetText(dr and "Drag the DR preview icons to position them."
+            or F:FixedPortraitModifier(kind)
+                and "Drag icon rows to position them. Modifier previews stay on the unit portrait."
+            or "Drag icon rows to position them. Hover a modifier icon to choose Separate, Row, or Stack; drag to place it.")
         local showParty=not dr and self.scope=="party"
         local showRaid=not dr and self.scope=="raid"
         local showNameplates=kind=="drNameplate"
@@ -336,13 +443,11 @@ function F:CreateFrameIconOptions(panel)
         focusTimer:SetChecked(F.db.drFocusFrame)
         nameplates:SetShown(showNameplates and dr)
         nameplates:SetChecked(F.db.drNameplates)
-        self:SetHeight(dr and (verticalAnchor and 465 or 425) or (hasSubtabs and 518 or 488))
-        legend:SetPoint("TOPLEFT",12,dr and (verticalAnchor and -390 or -350) or (hasSubtabs and -454 or -424))
-        controls:SetHeight(dr and (verticalAnchor and 270 or 220) or 340)
-        horizontal:ClearAllPoints();horizontal:SetPoint("TOPLEFT",controls,"TOPLEFT",4,dr and -140 or -148)
-        vertical:ClearAllPoints();vertical:SetPoint("TOPLEFT",controls,"TOPLEFT",4,dr and -183 or -199)
-        gap:ClearAllPoints();gap:SetPoint("TOPLEFT",controls,"TOPLEFT",4,dr and -226 or -329)
-        status:ClearAllPoints();status:SetPoint("TOPLEFT",controls,"TOPLEFT",4,dr and (verticalAnchor and -256 or -213) or -311)
+        local buffs=self.mode=="buffs"
+        self:SetHeight(dr and 340 or (hasSubtabs and (buffs and 465 or 410) or (buffs and 440 or 385)))
+        legend:SetPoint("TOPLEFT",12,dr and -284 or (hasSubtabs and (buffs and -406 or -351) or (buffs and -381 or -326)))
+        controls:SetHeight(dr and 200 or (buffs and 300 or 245))
+        status:ClearAllPoints();status:SetPoint("TOPLEFT",controls,"TOPLEFT",4,dr and -171 or (buffs and -280 or -225))
         for index,choice in ipairs(frameTabs) do
             local scope=choice[2]
             local tab=tabs[scope]
@@ -361,8 +466,11 @@ function F:CreateFrameIconOptions(panel)
         linked:SetShown(not dr)
         wrapHeading:SetShown(not dr)
         wrap:SetShown(not dr)
-        wrapDirectionMenu:SetShown(not dr)
-        wrapDirectionLabel:SetShown(not dr)
+        local wrapCount=not dr and F.db[layouts[self.kind][8]] or 0
+        collapseSecondRow:SetShown(buffs and wrapCount>0)
+        if buffs and wrapCount>0 then collapseSecondRow:SetChecked(F.db[layouts[self.kind][10]]) end
+        wrapDirectionMenu:SetShown(not dr and (not buffs or F.db[layouts[self.kind][10]]))
+        wrapDirectionLabel:SetShown(not dr and (not buffs or F.db[layouts[self.kind][10]]))
         legend:SetText(dr and "Green icons preview the DR layout. Change tracking and live opacity in Global Settings."
             or "Blue icons indicate the enabled buff icon layout, while orange icons indicate the enabled combat icon layout.")
         syncAnchor()
@@ -372,7 +480,6 @@ function F:CreateFrameIconOptions(panel)
             tab:SetShown(showRaid)
             F:SelectOptionsTab(tab,self.raidPreviewSize==size)
         end
-        gap:SetShown(verticalAnchor)
         for index,sync in pairs(sliders) do if not dr or index~=8 then sync() end end
         _G.BuffRagFrameIconWrapLow:SetText("Off")
         linked:SetChecked(sizeIsLinked(self.kind))
@@ -396,6 +503,7 @@ function F:CreateFrameIconOptions(panel)
     end
     window:HookScript("OnHide",function()
         closeMenus()
+        F:HideModifierLayoutPopover()
         window.wrapPreviewKind=nil
         window:SetScript("OnUpdate",nil)
         if panel:IsShown() then F:SetOptionsCollapsed(false) end
@@ -411,6 +519,7 @@ function F:CreateFrameIconOptions(panel)
     window.anchor=anchorMenu
     window.grow=growMenu
     window.wrap=wrap
+    window.collapseSecondRow=collapseSecondRow
     window.wrapHeading=wrapHeading
     window.wrapDirection=wrapDirectionMenu
     window.wrapDirectionLabel=wrapDirectionLabel

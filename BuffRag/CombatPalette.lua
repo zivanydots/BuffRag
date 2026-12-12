@@ -45,8 +45,8 @@ function F:TrinkCleanseCandidates(unit,scope)
                 local ok,value=pcall(api.Get,item)
                 if ok and type(value)=='table' then capability=value end
             end
-                                                                           
-                                                          
+
+
             if not hasAPI and item==LUFFA_ID then capability=legacyLuffaCapability() end
             local cleanse=type(capability)=='table' and type(capability.cleanse)=='table'
                 and next(capability.cleanse) and capability.cleanse or nil
@@ -106,18 +106,78 @@ function F:CombatScopeSelected(targets,scope,allowed)
     if targets[scope]then return true end
     return scope=="self" and not(targets.self or targets.party or targets.raid or targets.target or targets.focus)
 end
+function F:GuardFrameModifierRecipient(button,mouse,down)
+    if down then return true end
+    local owner=button:GetParent()
+    local overlay=self.overlays[owner]
+    if not overlay then return true end
+    local unit=self:FrameUnit(owner,overlay.frameKind)
+    local bound=button:GetAttribute("unit")
+    local readable=not (issecretvalue and (issecretvalue(unit) or issecretvalue(bound)))
+    local stale=not readable or not unit or unit~=bound
+    local reason="Frame unit changed before modifier click"
+    if not stale and button.preparedGUID then
+        local guid=UnitGUID(unit)
+        stale=not (issecretvalue and issecretvalue(guid)) and guid~=button.preparedGUID
+    end
+    if not stale then
+        local modifier,count
+        for _,pair in ipairs({{"shift",IsShiftKeyDown},{"ctrl",IsControlKeyDown},{"alt",IsAltKeyDown}}) do
+            if pair[2] and pair[2]() then modifier=pair[1];count=(count or 0)+1 end
+        end
+        if count==1 then
+            local mouseIndex=self:CombatMouseIndex(mouse)
+            local binding=mouseIndex and self:CombatBindingKey(modifier,mouseIndex)
+            if not mouseIndex or not binding then return true end
+            local macro=button:GetAttribute(modifier.."-macrotext"..mouseIndex)
+            if issecretvalue and issecretvalue(macro) then stale=true
+            elseif type(macro)=="string" then
+                local recipient=macro:match("/cast%s+%[@([%w]+),")
+                    or macro:match("/use%s+%[@([%w]+),")
+                if recipient and recipient~=unit then stale=true end
+            end
+
+
+
+            local source=button.safeButtons and button.safeButtons[binding]
+            if not stale and source and not self:IsSelf(unit)
+                and self:RangeStatus(unit,source.buffSpellID,source.rangeItem)==false then
+                stale=true
+                reason="Frame recipient out of range"
+            end
+        end
+    end
+    if not stale then return true end
+
+
+    for _,modifier in ipairs({"shift-","ctrl-","alt-"}) do
+        for mouseIndex=1,6 do self:SetMouseAction(button,modifier,mouseIndex,nil) end
+    end
+    self:RequestRefresh(reason)
+    return false
+end
 function F:BeginFrameCombatCast(frame,mouse,down)
     local combat=InCombatLockdown() or self:IsDuelCombat()
-    if not combat and not frame.cleanupMode then return end
+    if not combat and not self:GuardFrameModifierRecipient(frame,mouse,down) then return end
     local mod,count=nil,0
     for _,pair in ipairs({{"shift",IsShiftKeyDown},{"ctrl",IsControlKeyDown},{"alt",IsAltKeyDown}})do
         if pair[2] and pair[2]()then mod=pair[1];count=count+1 end
     end
     if count==1 then
-        local buttons=frame.combatButtons
+        local mouseIndex=self:CombatMouseIndex(mouse)
+        local binding=mouseIndex and self:CombatBindingKey(mod,mouseIndex)
+        local buttons=combat and frame.combatButtons or frame.safeButtons
         if combat and frame:GetAttribute('dual-profile')then buttons=frame.combatButtonsByRelation and frame.combatButtonsByRelation[frame:GetAttribute('state-relation')or 'enemy']end
-        frame.feedbackCombatButton=buttons and buttons[mod]
-        if frame.feedbackCombatButton then self:BeginIconCast(frame.feedbackCombatButton,mouse,down)end
+        frame.feedbackCombatButton=buttons and binding and buttons[binding]
+        if frame.feedbackCombatButton then
+            local overlay=self.overlays[frame:GetParent()]
+            frame.feedbackCombatButton.castHoldEligible=overlay and
+                (overlay.modifierClick==frame or overlay.click==frame)
+            self:BeginIconCast(frame.feedbackCombatButton,mouse,down)
+            if frame.feedbackCombatButton.castHoldEligible and not down then
+                self:ShowModifierCastHold(overlay,frame.feedbackCombatButton)
+            end
+        end
     end
 end
 function F:EndFrameCombatCast(frame,mouse,down)
@@ -140,17 +200,15 @@ function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
     for _,row in ipairs(rows)do
         local group,config=row.group,row.config
         if group and group.itemPlaceholder then
-            if self.db.itemsEnabled then
-                local base=scope:gsub('Friendly$','')
-                for index,item in ipairs(self.db.items)do
-                    local category=self:ItemCategory(item)
-                    if item.enabled and item.combat and self:CombatScopeSelected(item,base)and self:ItemTargetAllowed(category,unit,scope)then
-                        local data=self:CustomItemData(item.id,unit)
-                        if data.usable then result[#result+1]={key='items',name=data.name,itemID=item.id,customItem=item.id,itemIndex=index,unit=unit,
-                            combatOnly=true,combatPosition=row.combatPosition+index/(#self.db.items+1),profile=scope,
-                            effects=category,dispelReminders=item.dispelReminders~=false,targetRule=scope:find('Friendly',1,true)and 'friendly'or((scope=='target'or scope=='focus')and 'enemy'or nil),
-                            action=self:ItemAction(item,unit,scope)}end
-                    end
+            local base=scope:gsub('Friendly$','')
+            for index,item in ipairs(self.db.items)do
+                local category=self:ItemCategory(item)
+                if item.enabled and item.combat and self:CombatScopeSelected(item,base)and self:ItemTargetAllowed(category,unit,scope)then
+                    local data=self:CustomItemData(item.id,unit)
+                    if data.usable then result[#result+1]={key='items',name=data.name,itemID=item.id,customItem=item.id,itemIndex=index,unit=unit,
+                        combatOnly=true,combatPosition=row.combatPosition+index/(#self.db.items+1),profile=scope,
+                        effects=category,dispelReminders=item.dispelReminders~=false,targetRule=scope:find('Friendly',1,true)and 'friendly'or((scope=='target'or scope=='focus')and 'enemy'or nil),
+                        action=self:ItemAction(item,unit,scope)}end
                 end
             end
         elseif group and group.learned and (preview or not group.pet or group.available) then
@@ -158,12 +216,20 @@ function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
             local function add(candidate,extra)
                 if not candidate then return end
                 candidate.combatOnly=true;candidate.queue=false;candidate.prioritySelected=false
-                candidate.rankBadge=group.baseKey and row.frame.showRankBadge and group.ranks[1].label:match("[Rr]ank%s*(%d+)")
-                candidate.showOutOfCombat=self:CombatSupportsOutOfCombat(group) and row.frame.outOfCombat==true
-                    and not self:CombatBuffModeQueue(row.modifier)
+                if row.frame.showRankBadge then
+                    for _,rank in ipairs(group.ranks) do
+                        if rank.id==id then
+                            candidate.rankBadge=rank.label:match("[Rr]ank%s*(%d+)")
+                            break
+                        end
+                    end
+                end
+                candidate.showOutOfCombat=self:CombatModifierInBuffMode(group,row.modifier)
+                    or (self:CombatSupportsOutOfCombat(group) and row.frame.outOfCombat==true)
                 candidate.keybind=not extra and not row.modifier and row.frame.keybind or nil
                 if candidate.keybind then candidate.keybindOverride=row.frame.keybindOverride end
                 candidate.combatModifier=not extra and row.modifier or nil
+                candidate.combatMouse=candidate.combatModifier and 1 or nil
                 candidate.combatPosition=row.combatPosition+(extra and .001 or 0)
                 candidate.profile=scope;candidate.effects=candidate.itemID and self:ItemCategory({id=candidate.itemID})or self:ActionMetadata(id)
                 candidate.creatureTargets=creatureTargets[id]
@@ -197,6 +263,48 @@ function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
                 end
             else
                 add({key=source and source.key or group.key,name=group.name,spellID=id,unit=unit,action=self:CombatSpellAction(group,unit,id,scope)})
+            end
+        end
+    end
+    local slots=self.db.combatClickSlots and self.db.combatClickSlots[scope]
+    if slots then
+        for _,modifier in ipairs({"shift","ctrl","alt"}) do
+            for mouseIndex,mouse in ipairs(self.combatMouseByIndex) do
+                local binding=modifier.."-"..mouse
+                local slot=slots[binding]
+                local group=slot and slot.key and self.combatCatalogue[slot.key]
+                if self:CombatMouseEnabled(mouse) and slot and slot.action=="spell" and group and group.learned
+                    and group.allowed[scope] and self:CombatGroupVisible(group,scope)
+                    and (preview or not group.pet or group.available) then
+                    local id=slot.rankID or self:CombatChosenRank(group,scope,not preview)
+                    local rankLearned=not slot.rankID
+                    for _,rank in ipairs(group.ranks) do
+                        if rank.id==slot.rankID and rank.learned then rankLearned=true end
+                    end
+                    if id and rankLearned then
+                        local effects=self:ActionMetadata(id)
+                        local rankBadge
+                        if slot.rankID and slot.showRankBadge~=false then
+                            for _,rank in ipairs(group.ranks) do
+                                if rank.id==id then
+                                    rankBadge=rank.label:match("[Rr]ank%s*(%d+)")
+                                    break
+                                end
+                            end
+                        end
+                        result[#result+1]={key=slot.key,name=group.name,spellID=id,unit=unit,rankBadge=rankBadge,
+                            action=self:CombatSpellAction(group,unit,id,scope),combatOnly=true,
+                            showOutOfCombat=self:CombatModifierInBuffMode(group,modifier),
+                            combatModifier=modifier,combatMouse=mouseIndex,
+                            combatPosition=3+(mouseIndex-1)*.01,profile=scope,
+                            effects=effects,dispelReminders=true,pet=group.pet,
+                            petSlot=group.petSlot,petBank=group.petBank,
+                            targetRule=(unit=="target" or unit=="focus") and
+                                (scope:find("Friendly",1,true) and "friendly" or "enemy") or nil,
+                            allowDead=group.deadTarget,
+                            combatRes=group.deadTarget and self:IsBattleResurrection(id)}
+                    end
+                end
             end
         end
     end

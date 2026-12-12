@@ -78,7 +78,7 @@ function F:LayoutOptionsWindow()
     for _,entry in ipairs(self.primaryHeadings or {})do
         entry.line:SetWidth(width-90)
     end
-                                                                                         
+
     self:RefreshOptionsUnderlines()
     panel.tabDivider:ClearAllPoints();panel.tabDivider:SetPoint("TOPLEFT",20,-tabsTop-28)
     if panel.UpdateItemDropHint then panel:UpdateItemDropHint() end
@@ -88,7 +88,7 @@ function F:ApplyWindowSize(width,height,anchor)
     local zoom=math.max(65,math.min(100,tonumber(self.db.windowZoom)or 85))/100
     width=math.max(self.minimumWindowWidth,math.min((UIParent:GetWidth()-20)/zoom,tonumber(width)or 1160))
     local bannerHeight=F.headerHeight
-                                                                             
+
     local minimumHeight=28+bannerHeight+11+40+60+278+8+38
     height=math.max(minimumHeight,math.min((UIParent:GetHeight()-20)/zoom,tonumber(height)or self.defaults.windowHeight))
     width,height=math.floor(width+.5),math.floor(height+.5)

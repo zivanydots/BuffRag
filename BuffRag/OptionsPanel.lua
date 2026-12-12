@@ -74,7 +74,7 @@ function F:CreateClassPortrait(panel)
     icon:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
     local coords=(CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[self.class]) or classCoords[self.class]
     if coords then
-                                                                              
+
         local insetX,insetY=(coords[2]-coords[1])*.06,(coords[4]-coords[3])*.06
         icon:SetTexCoord(coords[1]+insetX,coords[2]-insetX,coords[3]+insetY,coords[4]-insetY)
     end
@@ -95,8 +95,8 @@ function F:AddOptionsHeading(parent,title,x,y,width)
 end
 function F:AddOptionsDivider(parent,x,y,width)
     local line=parent:CreateTexture(nil,"OVERLAY")
-                                                                             
-                                                                               
+
+
     line:SetSnapToPixelGrid(false); line:SetTexelSnappingBias(0)
     line:SetPoint("TOPLEFT",x,y); line:SetSize(width,1); line:SetColorTexture(1,.82,0,.35)
     self.optionUnderlines=self.optionUnderlines or {}
@@ -109,7 +109,7 @@ function F:RefreshOptionsUnderlines()
     for _,entry in ipairs(self.optionUnderlines or {}) do
         local line=entry.line
         local scale=line:GetEffectiveScale()
-                                                                             
+
         line:SetHeight(PixelUtil.GetNearestPixelSize(1,scale,1))
         line:ClearAllPoints()
         line:SetPoint("TOPLEFT",entry.parent,"TOPLEFT",PixelUtil.GetNearestPixelSize(entry.x,scale),PixelUtil.GetNearestPixelSize(entry.y,scale))
@@ -118,8 +118,8 @@ end
 function F:AddOptionsText(parent,value,x,y,width)
     local font=parent:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
     font:SetPoint("TOPLEFT",x,y)
-                                                                          
-                                                                             
+
+
     font:SetWidth(math.max(1,math.min(width or 450,parent:GetWidth()-x-12)))
     font:SetJustifyH("LEFT"); font:SetText(value)
     return font
@@ -224,8 +224,8 @@ function F:CreateReorderArrow(row,x,direction,move,edge)
     button:SetScript("OnLeave",hideOwnedTooltip)
     return button
 end
-                                                                               
-                                                                              
+
+
 function F:EnableRowReorder(row,content,rows,stride,getID,move,available,offset)
     row:RegisterForDrag("LeftButton")
     local source,sourceIndex,preview,marker,destination
@@ -321,6 +321,7 @@ function F:CreateOptions()
     panel:SetMovable(true)
     panel:SetClampedToScreen(true)
     panel:EnableMouse(true)
+    self:CaptureOptionsWheel(panel)
     panel:RegisterForDrag("LeftButton")
     panel:SetScript("OnDragStart", function() panel:StartMoving() end)
     panel:SetScript("OnDragStop", function()
@@ -335,7 +336,7 @@ function F:CreateOptions()
         F:Refresh()
     end)
     panel:Hide()
-                                                                                    
+
     local escape=CreateFrame("Frame","BuffRagOptionsEscape",UIParent)
     escape:Hide()
     tinsert(UISpecialFrames,"BuffRagOptionsEscape")
@@ -357,6 +358,7 @@ function F:CreateOptions()
             journal:SetToplevel(true)
         end
         F:BeginOptions()
+        F:CheckSavedSelfCastConflict(true)
         escape:Show()
     end)
     panel:SetScript("OnHide", function()
@@ -475,8 +477,8 @@ function F:CreateOptions()
         tabs[i] = tab
     end
     panel.pages, panel.tabs = pages, tabs
-                                                                        
-                                                                              
+
+
     panel.tabDivider=self:AddOptionsDivider(body,20,-187,1000)
     local reset = CreateFrame("Button", "BuffRagResetDefaults", body, "UIPanelButtonTemplate")
     reset:SetSize(150, 24)
