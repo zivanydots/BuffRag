@@ -204,7 +204,7 @@ function F:SaveOptionBindings()
 end
 function F:CreateBindingControls(panel,page,top)
     top=top or -174
-    panel.keyboardHeading=F:AddOptionsHeading(page,"Self-buff shortcut",0,top,464)
+    panel.keyboardHeading=F:AddOptionsHeading(page,"Self-buff queue keybind",0,top,464)
     local description=F:AddOptionsText(page,"Press this shortcut to use the next eligible Queue entry on yourself.",0,top-27,450)
     local label=F:AddOptionsText(page,"",0,top-55,450)
     local status=F:AddOptionsText(page,"",0,top-108,450)
@@ -217,7 +217,19 @@ function F:CreateBindingControls(panel,page,top)
         local keys=F.bindingDraft and F.bindingDraft.keys or currentKeys()
         local labels={}
         for _,key in ipairs(keys) do labels[#labels+1]=GetBindingText and GetBindingText(key) or key end
-        label:SetText("Current: "..(#labels>0 and table.concat(labels," / ") or "Not bound")..(F:BindingDirty() and " (unsaved)" or ""))
+        local bindingText=table.concat(labels," / ")
+        label:SetText("Current: "..(#labels>0 and bindingText or "Not bound")..(F:BindingDirty() and " (unsaved)" or ""))
+        local link=self.buffQueueKeybind
+        if link then
+            link:SetText(#labels>0 and "Keybind: "..bindingText or "(keybind)")
+            if keys[1] and link.label:GetUnboundedStringWidth()>link.columnWidth then
+                link:SetText("Keybind: "..(GetBindingText and GetBindingText(keys[1],true) or keys[1]))
+            end
+
+            local width=math.max(link.columnWidth,math.ceil(link.label:GetUnboundedStringWidth()))
+            link:SetWidth(width)
+            link.label:SetWidth(width)
+        end
         description:SetText("Press this shortcut to use the next eligible Queue entry on yourself.")
         capture:SetEnabled(not InCombatLockdown()); clear:SetEnabled(not InCombatLockdown() and #keys>0)
     end

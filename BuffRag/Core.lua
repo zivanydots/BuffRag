@@ -1,12 +1,12 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.61"
+F.version = "0.2.62"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
 F.defaults = {
     enabled=true,linkIconSizes=true,linkRaidIconSize=false,size=20,selfSize=20,spacing=3,offset=31,selfOffset=15,
-    itemsEnabled=true,collapseBagItems=false,items={},iconVertical=0,selfIconVertical=0,queueGlow=false,showSelfIconsInGroup=false,
+    itemsEnabled=true,collapseBagItems=false,items={},iconVertical=0,selfIconVertical=0,queueGlow=false,groupedSelfIcons="group",
     windowScale=.85,windowZoom=85,windowWidth=1160,windowHeight=678,headerLayoutVersion=1,combatClicks=false,combatMouseButtons=3,combatOpacity=100,combatFeedback=false,combatCastTimeFeedback=true,combatIncludeBuffs=false,collapseBuffQueue=true,minimapEnabled=true,
     combatRows={},combatOrders={},combatClickSlots={},combatOrder={"__shift","__ctrl","__alt"},
     grow="right",selfGrow="right",raidPartyGrow="right",raidGrow="right",targetGrow="right",focusGrow="right",

@@ -23,9 +23,12 @@ for _, entry in ipairs(F.catalogue) do
     table.insert(F.defaults.priority, entry.key)
     table.insert(F.defaults.selfPriority, entry.key)
     local enabled = entry.default == true and not entry.passive
+
+    entry.queueRequiresSelf = entry.selfOnly == true and not entry.buffStockOnly and not entry.manual and not entry.passive
     F.defaults.targetScopes[entry.key] = {self=enabled,party=enabled and not entry.selfOnly,raid=enabled and not entry.selfOnly,target=false,focus=false}
     F.defaults.buffs[entry.key] = enabled
     F.defaults.priorityBuffs[entry.key] = false
+
     F.defaults.standardQueue[entry.key] = true
     F.defaults.buffEnabled[entry.key] = true
     F.defaults.reapplyEarly[entry.key] = 0
@@ -142,6 +145,10 @@ function F:UpgradeSettings(settings)
         end
         settings[oldKey]=nil
     end
+    if settings.groupedSelfIcons~="self" and settings.groupedSelfIcons~="group" and settings.groupedSelfIcons~="both" then
+        settings.groupedSelfIcons=settings.showSelfIconsInGroup==true and "both" or "group"
+    end
+    settings.showSelfIconsInGroup=nil
     fill(settings, self.defaults)
     local positions={}
     if type(settings.modifierIconPositions)=="table" then
@@ -175,7 +182,6 @@ function F:UpgradeSettings(settings)
         end
     end
     settings.modifierPreviewLayouts=previewLayouts
-    settings.showSelfIconsInGroup=settings.showSelfIconsInGroup==true
     settings.collapseBuffQueue=settings.collapseBuffQueue~=false
     settings.collapseBagItems=settings.collapseBagItems==true
     for _,keys in pairs(self.frameIconLayouts) do
@@ -236,12 +242,14 @@ function F:UpgradeSettings(settings)
     end
     for _,entry in ipairs(self.catalogue) do
         settings.combatBuffs[entry.key]=settings.combatBuffs[entry.key]==true
-        settings.standardQueue[entry.key]=settings.standardQueue[entry.key]~=false
         local scopes=settings.targetScopes[entry.key]
         for _,scope in ipairs({"self","party","raid","target","focus"}) do scopes[scope]=scopes[scope]==true end
         if entry.selfOnly then scopes.party,scopes.raid,scopes.target,scopes.focus=false,false,false,false end
         if entry.buffStockOnly then scopes.self=false end
         if entry.passive then scopes.self,scopes.party,scopes.raid,scopes.target,scopes.focus=false,false,false,false,false end
+
+
+        settings.standardQueue[entry.key]=settings.standardQueue[entry.key]~=false and (not entry.queueRequiresSelf or scopes.self)
     end
     settings.itemsEnabled=settings.itemsEnabled~=false
     return settings
@@ -268,6 +276,7 @@ function F:SetBuffQueue(key,enabled)
     local entry=self.spells[key]
     if InCombatLockdown() or not self:BuffAvailable(entry) or entry.kind=="items" or entry.manual then return end
     self.db.standardQueue[key]=enabled==true
+    if entry.queueRequiresSelf and self.db.standardQueue[key] then self.db.targetScopes[key].self=true end
     self:Refresh()
 end
 function F:SupportsEarlyReapply(entry)
@@ -285,7 +294,7 @@ function F:SetBuffScope(key,scope,enabled)
     local entry=self.spells[key]
     if entry.kind=="items" or entry.buffStockOnly or not self:BuffAvailable(entry) or (entry.selfOnly and scope~="self") then return end
     if scope~="self" and scope~="party" and scope~="raid" and scope~="target" and scope~="focus" then return end
-    self.db.targetScopes[key][scope]=enabled==true
+    self.db.targetScopes[key][scope]=enabled==true or (entry.queueRequiresSelf and self.db.standardQueue[key])
     self:Refresh()
 end
 function F:BuffAvailable(entry)
@@ -689,26 +698,31 @@ local modifierConditions={
 function F:UpdateGroupedSelfIcons()
     local selfOverlay=self.overlays[PlayerFrame]
     if not selfOverlay then return end
-    local hideBuff=false
+    local mode=self.db.groupedSelfIcons or "group"
+    local groupSelfVisible=false
     local grouped=IsInGroup and IsInGroup()
-    if not self.testUI and not self.db.showSelfIconsInGroup and public(grouped) and grouped then
-        for frame,overlay in pairs(self.overlays) do
-            if (overlay.frameKind=="party" or overlay.frameKind=="raidParty" or overlay.frameKind=="raid")
-                and overlay.hasBuffDisplayCandidates then
-                local shown=frame:IsVisible()
-                local unit=frameUnit(frame,overlay.frameKind)
-                if public(shown) and shown and public(unit) and unit
-                    and not self:IsGroupPreviewFrame(overlay.frameKind,unit) and self:IsSelf(unit) then
-                    hideBuff=true
-                    break
-                end
+    local inGroup=not self.testUI and public(grouped) and grouped
+    for frame,overlay in pairs(self.overlays) do
+        if overlay.frameKind=="party" or overlay.frameKind=="raidParty" or overlay.frameKind=="raid" then
+            local shown=frame:IsVisible()
+            local unit=frameUnit(frame,overlay.frameKind)
+            local groupSelf=inGroup and public(shown) and shown and public(unit) and unit
+                and not self:IsGroupPreviewFrame(overlay.frameKind,unit) and self:IsSelf(unit)
+            if groupSelf and overlay.hasBuffDisplayCandidates then groupSelfVisible=true end
+
+
+            local groupDriver=groupSelf and mode=="self" and "[combat] show; hide" or "show"
+            if overlay.groupVisibility~=groupDriver then
+                RegisterStateDriver(overlay.indicators,"visibility",groupDriver)
+                overlay.groupVisibility=groupDriver
             end
         end
     end
 
 
 
-    local driver=hideBuff and "[combat] show; hide" or "show"
+    local driver=inGroup and mode=="group" and groupSelfVisible
+        and "[combat] show; hide" or "show"
     if selfOverlay.groupVisibility~=driver then
         RegisterStateDriver(selfOverlay.indicators,"visibility",driver)
         selfOverlay.groupVisibility=driver

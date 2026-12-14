@@ -145,17 +145,21 @@ function F:CreateCombatPage(panel,page)
     panel.combatLearnedFilter=learned
     local frameRule=F:AddOptionsDivider(tableChrome,0,-92,1090)
     local keepHeading=header("Keep in bag",0,76)
-    local pinned=CreateFrame('Frame',nil,tableChrome);pinned:SetPoint('TOPLEFT',0,-113);pinned:SetSize(1090,157)
+    local gridTop,mouseHeaderHeight,mouseRowStep=-113,29,34
+    local function clickGridHeight(count) return mouseHeaderHeight+mouseRowStep*count+2 end
+    local initialHeight=clickGridHeight(F:CombatMouseButtonCount())
+    local initialRuleY=gridTop-initialHeight-4
+    local pinned=CreateFrame('Frame',nil,tableChrome);pinned:SetPoint('TOPLEFT',0,gridTop);pinned:SetSize(1090,initialHeight)
     local pinnedRule=tableChrome:CreateTexture(nil,"OVERLAY")
-    pinnedRule:SetPoint("TOPLEFT",0,-274)
+    pinnedRule:SetPoint("TOPLEFT",0,initialRuleY)
     pinnedRule:SetSize(1090,3)
     pinnedRule:SetColorTexture(1,.82,0,.72)
     panel.combatPinnedRule=pinnedRule
     local additionalHelp=F:AddOptionsText(tableChrome,
         "Enable additional spell buttons on this frame. Click an icon to cast; choose its rank and whether to show that rank on the button.",
-        0,-287,950)
+        0,initialRuleY-13,950)
     panel.combatTableChrome=tableChrome
-    local content=self:CreateTableBody(page,303,8,true)
+    local content=self:CreateTableBody(page,53-initialRuleY,8,true)
     local scroll=content.scroll
     scroll.tableBacking:ClearAllPoints()
     scroll.tableBacking:SetPoint("TOPLEFT",pinned,"TOPLEFT",-4,4)
@@ -246,11 +250,9 @@ function F:CreateCombatPage(panel,page)
     local gridModifiers={"shift","ctrl","alt"}
     local gridMice={{"Left","left"},{"Right","right"},{"Middle","middle"},
         {"Mouse 4","button4"},{"Mouse 5","button5"},{"Mouse 6","button6"}}
-    local countLabel=F:AddOptionsText(pinned,"Mouse buttons",14,-5,100)
     local countPicker=CreateFrame("DropdownButton",nil,pinned,"WowStyle1DropdownTemplate")
-    countPicker:SetPoint("TOPLEFT",112,-1);countPicker:SetSize(115,24)
+    countPicker:SetPoint("TOPLEFT",0,-1);countPicker:SetSize(112,24)
     countPicker:SetupMenu(function(_,root)
-        root:CreateTitle("Mouse buttons")
         for count=2,6 do
             local selected=count
             root:CreateRadio(tostring(count),function()return F:CombatMouseButtonCount()==selected end,
@@ -259,13 +261,14 @@ function F:CreateCombatPage(panel,page)
     end)
     panel.combatMouseButtonPicker=countPicker
     for column,modifier in ipairs(gridModifiers) do
-        local title=F:StyleOptionsTableHeading(F:AddOptionsText(pinned,modifier:upper(),116+(column-1)*240,-31,226))
+        local title=F:StyleOptionsTableHeading(pinned:CreateFontString(nil,"OVERLAY"))
+        title:SetText(modifier:upper())
         title:SetJustifyH("CENTER")
         gridHeads[column]=title
     end
     for rowIndex,mouseChoice in ipairs(gridMice) do
         local mouseRow=CreateFrame("Frame",nil,pinned)
-        mouseRow:SetPoint("TOPLEFT",0,-53-(rowIndex-1)*34)
+        mouseRow:SetPoint("TOPLEFT",0,-mouseHeaderHeight-(rowIndex-1)*mouseRowStep)
         mouseRow:SetSize(1090,31)
         mouseDiagram(mouseRow,rowIndex)
         local rowLabel=F:StyleOptionsTableHeading(F:AddOptionsText(mouseRow,mouseChoice[1],38,-6,77))
@@ -496,7 +499,7 @@ function F:CreateCombatPage(panel,page)
         rows[index]=row
     end
     local hasKeyColumn,hasKeepColumn,arrowCount=false,false,0
-    local gridHeaderY=-288
+    local gridHeaderY=initialRuleY-38
     local layoutWidth,layoutRows,layoutKey,layoutKeep,layoutArrowCount,layoutScroll,layoutOverviewScroll,layoutMouseCount
     function panel:LayoutCombatColumns()
         local width=self:GetWidth()
@@ -535,7 +538,7 @@ function F:CreateCombatPage(panel,page)
         local columnWidth=(rowRight-116)/3
         for column,heading in ipairs(gridHeads) do
             heading:ClearAllPoints()
-            heading:SetPoint("TOPLEFT",pinned,"TOPLEFT",116+(column-1)*columnWidth+27,-31)
+            heading:SetPoint("LEFT",countPicker,"LEFT",116+(column-1)*columnWidth+27,0)
             heading:SetWidth(columnWidth-31)
         end
         for _,mouseRow in ipairs(mouseRows) do mouseRow:SetWidth(rowRight) end
@@ -620,8 +623,8 @@ function F:CreateCombatPage(panel,page)
         keyHeading:SetShown(showKeys)
         local extra=profiles and 26 or 0
         local mouseCount=F:CombatMouseButtonCount()
-        local pinnedHeight=55+34*mouseCount
-        local ruleY=-113-pinnedHeight-4
+        local pinnedHeight=clickGridHeight(mouseCount)
+        local ruleY=gridTop-pinnedHeight-4
         gridHeaderY=ruleY-38
         pinned:SetHeight(pinnedHeight)
         pinnedRule:SetPoint("TOPLEFT",0,ruleY)

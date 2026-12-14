@@ -1,5 +1,5 @@
 local _, F = ...
-local globalOptionKeys={'bypassEnabled','collapseBuffQueue','queueGlow','showSelfIconsInGroup','combatClicks','combatOpacity','combatFeedback','combatCastTimeFeedback',
+local globalOptionKeys={'bypassEnabled','collapseBuffQueue','queueGlow','groupedSelfIcons','combatClicks','combatOpacity','combatFeedback','combatCastTimeFeedback',
     'combatIncludeBuffs','minimapEnabled','windowZoom','windowScale','drEnabled','drEstimates','drOpacity'}
 function F:CopySettings(source)
     local copy = {}

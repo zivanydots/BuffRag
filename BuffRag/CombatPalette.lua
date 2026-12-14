@@ -184,6 +184,45 @@ function F:EndFrameCombatCast(frame,mouse,down)
     if frame.feedbackCombatButton then self:EndIconCast(frame.feedbackCombatButton,mouse,down)end
     frame.feedbackCombatButton=nil
 end
+
+local soulstoneItems={}
+for _,id in ipairs(F.stoneTypes.soul.items) do soulstoneItems[id]=true end
+
+local function appendSoulstone(result,unit,scope)
+    local entry=F.spells.soul
+    if not entry or not F.db.targetScopes.soul[scope:gsub("Friendly$","")] then return end
+
+
+
+    local binding
+    for index=#result,1,-1 do
+        local row=result[index]
+        if not row.combatModifier and (row.key=="soul" or soulstoneItems[row.itemID]) then
+            if row.keybind then binding=row end
+            table.remove(result,index)
+        end
+    end
+    if scope=="target" or scope=="focus" then return end
+
+
+    local candidate=F:BuffCandidate(entry,unit)
+    if not candidate or not candidate.itemID then return end
+
+
+    if unit~="player" then
+        local macro=F:TargetMacro(unit,nil,candidate.itemID)
+        if not macro then return end
+        candidate.action={type="macro",macrotext=macro}
+    end
+    candidate.combatOnly=true
+    candidate.queue=false
+    candidate.profile=scope
+    candidate.targetRule="friendly"
+    candidate.combatPosition=(result[#result] and result[#result].combatPosition or 3)+1
+    if binding then candidate.keybind,candidate.keybindOverride=binding.keybind,binding.keybindOverride end
+    result[#result+1]=candidate
+end
+
 function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
     local result={}
     local scope=profile or self:CombatScopeFor(unit,context)
@@ -310,6 +349,7 @@ function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
     end
     for _,candidate in ipairs(trinkets)do result[#result+1]=candidate end
     table.sort(result,function(a,b)return a.combatPosition<b.combatPosition end)
+    appendSoulstone(result,unit,scope)
     return result
 end
 function F:FrameOutOfCombatCandidates(unit,kind,combatCandidates,cleanup,previewProfile)

@@ -49,10 +49,11 @@ function F:CreateGlobalSettings(panel)
     local function text(page,value,x,y,width)
         return F:AddOptionsText(page,value,x,y,width or 440)
     end
-    local function check(page,name,key,label,description,y,available)
+    local function check(page,name,key,label,description,y,available,x,descriptionWidth)
+        x=x or 0
         local button=CreateFrame("CheckButton",name,page,"UICheckButtonTemplate")
-        button:SetPoint("TOPLEFT",0,y);button.text:SetText(label)
-        local labelText=text(page,description,30,y-24,420)
+        button:SetPoint("TOPLEFT",x,y);button.text:SetText(label)
+        local labelText=text(page,description,x+30,y-24,descriptionWidth or 420)
         syncers[#syncers+1]=function()
             local enabled=not available or available()
             button:SetChecked(F.db[key]);button:SetEnabled(enabled);labelText:SetAlpha(enabled and 1 or .5)
@@ -139,14 +140,42 @@ function F:CreateGlobalSettings(panel)
 
     slider(general,"Window zoom","windowZoom",65,100,5,-16)
     text(general,"Resize the Buff Rag interface without changing the size of your unit-frame icons.",0,-39)
-    panel.minimapCheckbox=check(general,"BuffRagMinimapEnabled","minimapEnabled","Show minimap icon","Add a Buff Rag shortcut to the minimap.",-91)
-    panel.groupedSelfIconsCheckbox=check(general,"BuffRagGroupedSelfIcons","showSelfIconsInGroup",
-        "Show Self frame icons while grouped",
-        "Also show Buff Mode icons on your character frame when a party or raid frame shows you. Self Combat Mode icons remain on your character frame.",-147)
+    text(general,"Grouped Self buff icons",0,-91,220)
+    local groupedSelfIcons=CreateFrame("DropdownButton",nil,general,"WowStyle1DropdownTemplate")
+    groupedSelfIcons:SetPoint("TOPLEFT",0,-111);groupedSelfIcons:SetSize(220,24)
+    local groupedChoices={{"Self frame only","self"},{"My group frame only","group"},{"Both frames","both"}}
+    groupedSelfIcons:SetupMenu(function(_,root)
+        for _,choice in ipairs(groupedChoices) do
+            local value=choice[2]
+            root:CreateRadio(choice[1],function()return F.db.groupedSelfIcons==value end,function()
+                if InCombatLockdown() then return end
+                F.db.groupedSelfIcons=value
+                F:Refresh()
+            end)
+        end
+    end)
+    syncers[#syncers+1]=function()
+        for _,choice in ipairs(groupedChoices) do
+            if F.db.groupedSelfIcons==choice[2] then groupedSelfIcons:SetDefaultText(choice[1]);break end
+        end
+        groupedSelfIcons:SetEnabled(not InCombatLockdown())
+        if groupedSelfIcons.SignalUpdate then groupedSelfIcons:SignalUpdate() end
+    end
+    panel.groupedSelfIconsDropdown=groupedSelfIcons
+    groupedSelfIcons:SetScript("OnEnter",function()
+        GameTooltip:SetOwner(groupedSelfIcons,"ANCHOR_RIGHT")
+        GameTooltip:SetText("Grouped Self buff icons")
+        GameTooltip:AddLine("Your group frame is the party or raid frame representing you. If it isn't shown, icons stay on Self. Combat actions stay as configured.",1,1,1,true)
+        GameTooltip:Show()
+    end)
+    groupedSelfIcons:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    text(general,"Choose where Buff Mode icons appear while grouped.",0,-146,220)
+    panel.minimapCheckbox=check(general,"BuffRagMinimapEnabled","minimapEnabled","Show minimap icon",
+        "Add a Buff Rag shortcut to the minimap.",-111,nil,244,180)
     local reset=CreateFrame("Button","BuffRagGlobalResetDefaults",general,"UIPanelButtonTemplate")
-    reset:SetPoint("TOPLEFT",0,-206);reset:SetSize(165,24);reset:SetText("Global Reset Settings")
+    reset:SetPoint("TOPLEFT",0,-216);reset:SetSize(165,24);reset:SetText("Global Reset Settings")
     reset:SetScript("OnClick",function() F:ResetDisplayedDefaults(true) end)
-    text(general,"Restore defaults for all Buff Rag tabs, frame icons and the buff shortcut. Click Save to keep the reset.",0,-239)
+    text(general,"Restore defaults for all Buff Rag tabs, frame icons and the buff shortcut. Click Save to keep the reset.",0,-249)
     panel.globalReset=reset
     for index,entry in ipairs({
         {"Manage profiles",function()F:OpenProfileManager()end},
@@ -154,10 +183,10 @@ function F:CreateGlobalSettings(panel)
         {"Import settings",function()F:OpenProfileTransfer(true)end},
     }) do
         local button=CreateFrame("Button",nil,general,"UIPanelButtonTemplate")
-        button:SetPoint("TOPLEFT",(index-1)*152,-273);button:SetSize(144,24);button:SetText(entry[1])
+        button:SetPoint("TOPLEFT",(index-1)*152,-282);button:SetSize(144,24);button:SetText(entry[1])
         button:SetScript("OnClick",entry[2])
     end
-    text(general,"Right-click the minimap icon to switch profiles. Settings codes can be shared with the same class.",0,-307)
+    text(general,"Right-click the minimap icon to switch profiles. Settings codes can be shared with the same class.",0,-311)
 
     function window:Sync()
         self.syncing=true

@@ -20,19 +20,21 @@ If Buff Rag warns about FelBot, disable FelBot in WoW's AddOns list and reload.
 
 Enable the buffs you want, choose which frames show each icon, and drag rows or use the arrows to set the order. A buff supplied by another player also clears its missing-buff icon. Unlearned abilities are greyed out.
 
-When grouped, Buff Rag hides icons beside your Self frame if your visible Party or Raid frame already shows them. Frame clicks and keybindings continue to work. Turn on **Show Self frame icons while grouped** under **Global Settings → General** to display both sets.
+Under **Global Settings → General → Grouped Self buff icons**, choose **Self frame only**, **My group frame only** or **Both frames**. If your party or raid has no visible frame for you, the icons stay on Self. Combat Mode actions, frame clicks and keybindings keep their existing assignments.
 
-- **Queue** runs through selected entries in order. Left-click the queue icon beside a unit frame to cast the next eligible buff or use the next item. Its number shows how many entries are queued for that frame.
+- **Queue** runs through selected entries in order. Left-click the queue icon beside a unit frame to cast the next eligible buff or use the next item. For buffs that can only target you, checking Queue also checks **Self**. Clear Queue to turn the manual Self icon on or off independently.
 - **Reapply early** can return an active buff to Buff Mode before it expires. Choose Off or 1–5 minutes for each eligible spell. The icon can then be clicked or used by its queue.
 - **Bypass Q** is off by default. Enable it under **Global Settings → Buff Mode** to show the extra column in Buff Mode and Bag Items. Right-click the queue icon to run only Bypass Q entries in list order, skipping the standard queue.
 - **Collapse queued icons** is on by default under **Global Settings → Buff Mode**. When icons exceed the frame's limit, Bag Items combine into one bag icon first. If more space is needed and queue collapse is on, a numbered queue icon replaces the last visible slot and runs the normal queue. Middle-clicking a friendly frame still runs its queue. Other manual icons stay visible. In **Configure Frame Icons → Buff Mode**, **Use additional row before collapse** is on by default, allowing up to twice **Icons per row**. Turn it off to collapse after one row.
 - The **Bag Items** row's **Queue** checkbox switches all Bag Items in Buff Mode on or off. The optional **One icon** checkbox keeps the bag icon visible even when only one item currently qualifies for that frame. Left-click the bag icon for the next queued Bag Item; right-click to open a short list of enabled items, including those set to manual use. Click an item in the list to use it on that frame's unit. The number shows how many items are available. Neither click changes the frame's middle-click buff queue or Combat Mode items.
 - **Manual casting** works by clicking an available icon. Leave the queue boxes clear for actions you only want to use this way.
-- **Self-buff shortcut** applies the next eligible Queue entry to your own character. Set it under **Global Settings → Buff Mode**.
+- **Self-buff queue keybind** applies the next eligible Queue entry to your own character. Click the shortcut or **(keybind)** under Queue to open its setting in **Global Settings → Buff Mode**.
 
 Frame clicks check the recipient's range when you click. The queues prefer ready actions, and WoW reports missing mana or reagents if it attempts a blocked spell.
 
 A Paladin can show several blessings on raid frames, keep them out of both queues and click the blessing assigned to them. A Rogue can choose which hand to poison. A Warlock can queue creation and application of a weapon stone, or put Soulstone in Bypass Q for quick access. Tick **Keep in bag** for Soulstone so your clutch save starts with a stone in your bag.
+
+For **Soulstone in combat**, enable Combat Mode and check the desired frames on the Soulstone row in Buff Mode. If you enter combat with a usable stone, each eligible friendly frame without the buff gets one Soulstone button at the end of its row. The button stays in place through combat with the usual cast feedback and cooldown. Buff Rag checks readiness again after combat. You can leave Soulstone out of Bag Items.
 
 Warlocks who know **Demonic Sacrifice** can enable it on the Self frame in Buff Mode. Buff Rag offers it while a living demon is summoned and none of its sacrifice effects is active. It is optional because casting it consumes the demon. Existing Combat Mode assignments for Demonic Sacrifice are preserved.
 
