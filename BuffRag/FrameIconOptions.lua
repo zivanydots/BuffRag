@@ -353,14 +353,26 @@ function F:CreateFrameIconOptions(panel)
         local grouped=layout~="separate"
         local origins={}
         if grouped then
-            local centerX,centerY=F:DefaultModifierPreviewCenter(frame)
             local size=handle:GetWidth()
+            local centerX,centerY=F:DefaultModifierPreviewCenter(frame,kind,size)
             local step=layout=="row" and size+2 or 0
             for index,key in ipairs({"shift","ctrl","alt"}) do
                 local x,y=F:ModifierIconPosition(kind,mode,key)
                 origins[key]={x or centerX+(index-2)*step,y or centerY}
             end
         end
+        local function moveModifier(key,x,y)
+            F:SetModifierIconPosition(kind,mode,key,x,y)
+            local savedX,savedY=F:ModifierIconPosition(kind,mode,key)
+            for owner,preview in pairs(F.previews) do
+                local icon=preview.previewKind==kind and preview.modifierHandles and preview.modifierHandles[key]
+                if icon and preview:IsShown() and icon:IsShown() then
+                    icon:ClearAllPoints()
+                    icon:SetPoint("CENTER",owner,"CENTER",savedX,savedY)
+                end
+            end
+        end
+        local lastX,lastY
         local changed=false
         self:SetScript("OnUpdate",function()
             if InCombatLockdown() or self.kind~=kind or self.mode~=mode
@@ -374,27 +386,19 @@ function F:CreateFrameIconOptions(panel)
             end
             local x,y=GetCursorPosition()
             if math.abs(x-cursorX)+math.abs(y-cursorY)<3 and not changed then return end
+            if x==lastX and y==lastY then return end
+            lastX,lastY=x,y
             if grouped then
                 local dx,dy=(x-cursorX)/frameScale,(y-cursorY)/frameScale
                 for key,position in pairs(origins) do
-                    F:SetModifierIconPosition(kind,mode,key,position[1]+dx,position[2]+dy)
-                end
-                for key,icon in pairs(handle.ownerRow.modifierHandles) do
-                    if icon:IsShown() then
-                        local savedX,savedY=F:ModifierIconPosition(kind,mode,key)
-                        icon:ClearAllPoints()
-                        icon:SetPoint("CENTER",frame,"CENTER",savedX,savedY)
-                    end
+                    moveModifier(key,position[1]+dx,position[2]+dy)
                 end
             else
                 local desiredX=iconX*iconScale+x-cursorX
                 local desiredY=iconY*iconScale+y-cursorY
                 local offsetX=(desiredX-frameX*frameScale)/frameScale
                 local offsetY=(desiredY-frameY*frameScale)/frameScale
-                F:SetModifierIconPosition(kind,mode,modifier,offsetX,offsetY)
-                local savedX,savedY=F:ModifierIconPosition(kind,mode,modifier)
-                handle:ClearAllPoints()
-                handle:SetPoint("CENTER",frame,"CENTER",savedX,savedY)
+                moveModifier(modifier,offsetX,offsetY)
             end
             changed=true
         end)

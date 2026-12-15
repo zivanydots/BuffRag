@@ -81,7 +81,11 @@ function F:ModifierPreviewLayout(kind)
     return "separate"
 end
 
-function F:DefaultModifierPreviewCenter(frame)
+function F:DefaultModifierPreviewCenter(frame,kind,size)
+    if kind=="raidParty" or kind=="raid" then
+
+        return 0,1+(size-frame:GetHeight())/2
+    end
     local overlay=self.overlays and self.overlays[frame]
     local anchor=overlay and overlay.combatModifierAnchor
     local anchorX,anchorY
@@ -107,7 +111,7 @@ function F:SetModifierPreviewLayout(kind,layout,frame,row)
         if x then cx,cy,count=cx+x,cy+y,count+1 end
     end
     if count>0 then cx,cy=cx/count,cy/count
-    else cx,cy=self:DefaultModifierPreviewCenter(frame) end
+    else cx,cy=self:DefaultModifierPreviewCenter(frame,kind,size) end
     local step=layout=="row" and size+2 or layout=="separate" and size+8 or 0
     for index,modifier in ipairs({"shift","ctrl","alt"}) do
         self:SetModifierIconPosition(kind,nil,modifier,cx+(index-2)*step,cy)
@@ -120,7 +124,26 @@ function F:HideModifierLayoutPopover()
     if self.modifierLayoutPopover then self.modifierLayoutPopover:Hide() end
 end
 
-function F:ScheduleModifierLayoutPopoverHide()
+local function showIconLayoutTooltip(icon)
+    if not icon.previewLayoutTitle or (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then return end
+
+    if F.modifierLayoutPopover and F.modifierLayoutPopover:IsShown() then
+        F:ScheduleModifierLayoutPopoverHide(icon)
+        return
+    end
+    GameTooltip:SetOwner(icon,"ANCHOR_NONE")
+    GameTooltip:ClearAllPoints()
+    GameTooltip:SetPoint("BOTTOMLEFT",icon,"TOPRIGHT",0,0)
+    GameTooltip:SetText(icon.previewLayoutTitle,1,.82,0)
+    GameTooltip:AddLine("Drag to move this row.",.9,.9,.9)
+    GameTooltip:Show()
+end
+
+local function hideIconLayoutTooltip(icon)
+    if GameTooltip:GetOwner()==icon then GameTooltip:Hide() end
+end
+
+function F:ScheduleModifierLayoutPopoverHide(nextIcon)
     local popover=self.modifierLayoutPopover
     if not popover or not popover:IsShown() then return end
     popover.hideSerial=(popover.hideSerial or 0)+1
@@ -130,6 +153,7 @@ function F:ScheduleModifierLayoutPopoverHide()
         local handle=popover.handle
         if not popover:IsMouseOver() and not (handle and handle:IsVisible() and handle:IsMouseOver()) then
             popover:Hide()
+            if nextIcon and nextIcon:IsVisible() and nextIcon:IsMouseOver() then showIconLayoutTooltip(nextIcon) end
         end
     end)
 end
@@ -153,9 +177,9 @@ function F:ShowModifierLayoutPopover(handle)
         popover.title=popover:CreateFontString(nil,"OVERLAY","GameFontNormal")
         popover.title:SetPoint("TOPLEFT",10,-8)
         popover.title:SetTextColor(1,.82,0)
+        popover.title:SetText("Frame modifier icon layout")
         popover.info=popover:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
         popover.info:SetPoint("TOPLEFT",10,-30)
-        popover.info:SetText("Drag the icon to place it. Choose a layout:")
         popover.buttons={}
         for index,choice in ipairs({"Separate","Row","Stack"}) do
             local value=choice:lower()
@@ -186,7 +210,6 @@ function F:ShowModifierLayoutPopover(handle)
     popover.hideSerial=(popover.hideSerial or 0)+1
     popover.handle=handle
     local layout=self:ModifierPreviewLayout(handle.previewKind)
-    popover.title:SetText(layout=="stack" and "Modify icon layout" or (handle.modifier:upper().." modifier icon"))
     popover.info:SetText(layout=="separate" and "Drag this icon. Choose a layout:"
         or "Drag to move the group. Choose a layout:")
     for value,button in pairs(popover.buttons) do self:SelectOptionsTab(button,value==layout) end
@@ -212,7 +235,7 @@ function F:ShowModifierPlacementPreview(row,frame,kind,mode,candidates)
         local _,portraitSize=self:ModifierPortraitAnchor(frame,kind)
         size=portraitSize
     end
-    local centerX,centerY=self:DefaultModifierPreviewCenter(frame)
+    local centerX,centerY=self:DefaultModifierPreviewCenter(frame,kind,size)
     local layout=self:ModifierPreviewLayout(kind)
     if layout~="stack" then row.modifierCycle=nil end
     local step=layout=="row" and size+2 or layout=="separate" and size+8 or 0
@@ -290,20 +313,32 @@ function F:ShowModifierPlacementPreview(row,frame,kind,mode,candidates)
             handle:Hide()
         end
     end
-    if layout=="stack" and #shown>1 then
-        local elapsed=row.modifierCycle or 0
-        row:SetScript("OnUpdate",function(_,dt)
-            elapsed=elapsed+dt
-            row.modifierCycle=elapsed
-            local phase=(elapsed/2.2)%#shown
-            local first=math.floor(phase)+1
-            local nextIndex=first%#shown+1
-            local fade=math.max(0,math.min(1,(phase-math.floor(phase)-.62)/.38))
-            for index,handle in ipairs(shown) do
+    if layout=="stack" and #shown>1 then return shown end
+end
+
+
+local function cycleModifierStacks(stacks)
+    local row=stacks[1][1].ownerRow
+    local count=#stacks[1]
+    local elapsed=row.modifierCycle or 0
+    local lastFirst,lastFade
+    local function update(_,dt)
+        elapsed=elapsed+dt
+        row.modifierCycle=elapsed
+        local phase=(elapsed/2.2)%count
+        local first=math.floor(phase)+1
+        local fade=math.max(0,math.min(1,(phase-math.floor(phase)-.62)/.38))
+        if first==lastFirst and fade==lastFade then return end
+        lastFirst,lastFade=first,fade
+        local nextIndex=first%count+1
+        for _,stack in ipairs(stacks) do
+            for index,handle in ipairs(stack) do
                 handle:SetAlpha(index==first and 1-fade or index==nextIndex and fade or 0)
             end
-        end)
+        end
     end
+    update(row,0)
+    row:SetScript("OnUpdate",update)
 end
 function F:FrameIconOffsetBounds(anchor,gap,kind)
     local minX=(anchor=="left" or anchor=="right") and 0 or -400
@@ -787,6 +822,8 @@ local previewNames={party="BuffRagStandardPartyPreview",raidParty="BuffRagRaidSt
 
 local function fillPreviewBar(bar)
     if not bar then return end
+
+    bar:SetMouseMotionEnabled(false)
     bar:SetMinMaxValues(0,1)
     bar:SetValue(1)
     bar:Show()
@@ -812,6 +849,11 @@ local function configureGroupMember(host,kind,name)
     member:SetScript("OnUpdate",nil)
     member:SetScript("OnShow",nil)
     member:SetScript("OnHide",nil)
+
+
+    member:SetScript("OnEnter",nil)
+    member:SetScript("OnLeave",nil)
+    member.UpdateTooltip=nil
     member:EnableMouse(false)
     member:SetFrameStrata("MEDIUM")
     local name=UnitName("player")
@@ -961,7 +1003,7 @@ function F:RefreshTestUI(excludedNameplate)
     local combatRows={}
     local drPreview=F.testMode=="dr"
     local selected=window and window:IsShown() and window.kind
-    local modifierPreviewKinds={}
+    local modifierStacks={}
     local function draw(frame,kind,unit,isSample)
         local isSelf=kind=="self" or (not isSample and kind~="target" and kind~="focus" and F:IsSelf(unit))
         local scope=(kind=="raidParty" and "party") or (isSelf and "self") or kind
@@ -1003,9 +1045,15 @@ function F:RefreshTestUI(excludedNameplate)
             local square=row.squares[index]
             if not square then
                 square=CreateFrame("Frame",nil,row);square:EnableMouse(false)
-                square:SetScript("OnMouseDown",function(_,button)
+                square:SetScript("OnEnter",showIconLayoutTooltip)
+                square:SetScript("OnLeave",hideIconLayoutTooltip)
+                square:SetScript("OnHide",hideIconLayoutTooltip)
+                square:SetScript("OnMouseDown",function(icon,button)
                     local options=F.options.iconOptions
-                    if button=="LeftButton" and options and options:IsShown() then options:StartIconDrag(row) end
+                    if button=="LeftButton" and options and options:IsShown() then
+                        hideIconLayoutTooltip(icon)
+                        options:StartIconDrag(row)
+                    end
                 end)
                 square.texture=square:CreateTexture(nil,"BACKGROUND");square.texture:SetAllPoints()
                 square.previewTint=square:CreateTexture(nil,"ARTWORK");square.previewTint:SetAllPoints()
@@ -1033,7 +1081,9 @@ function F:RefreshTestUI(excludedNameplate)
             F:PaintIcon(square,square.buffSpellID,itemID,creation)
             square.text:SetText(queuePreview and ""
                 or (square.rankBadge and ("R"..square.rankBadge)) or "")
-            F:TintPreviewIcon(square.previewTint,F.testMode=="combat" or square.outOfCombat,drPreview)
+            local combatPreview=F.testMode=="combat" or square.outOfCombat
+            square.previewLayoutTitle=not drPreview and (combatPreview and "Combat mode icon layout" or "Buff mode icon layout")
+            F:TintPreviewIcon(square.previewTint,combatPreview,drPreview)
             square:Show();displayed[#displayed+1]=square
         end
         local function buffIcon(key,itemID,itemIndex,creation,spellID,weaponSlot,queued)
@@ -1175,9 +1225,14 @@ function F:RefreshTestUI(excludedNameplate)
                 square:SetFrameLevel(row:GetFrameLevel()+1)
             end
         end
-        if canDrag and not drPreview and selected==layoutKind and not modifierPreviewKinds[layoutKind] then
-            self:ShowModifierPlacementPreview(row,frame,layoutKind,F.testMode,modifierCandidates)
-            modifierPreviewKinds[layoutKind]=true
+
+        if canDrag and not drPreview and selected==layoutKind then
+            local stack=self:ShowModifierPlacementPreview(row,frame,layoutKind,F.testMode,modifierCandidates)
+            if stack then
+                local stacks=modifierStacks[#stack] or {}
+                stacks[#stacks+1]=stack
+                modifierStacks[#stack]=stacks
+            end
         end
         for _,square in ipairs(displayed)do
             if square.customItem then F:UpdateCustomItemVisual(square)end
@@ -1253,6 +1308,7 @@ function F:RefreshTestUI(excludedNameplate)
             draw(sample,sampleKind,sampleKind=="raid" and "raid1" or "party1",true)
         end
     end
+    for _,stacks in pairs(modifierStacks) do cycleModifierStacks(stacks) end
     self.frameIconPreviewKinds=kinds
     if self.options.iconOptions then self.options.iconOptions:UpdatePreviewStatus(kinds) end
     if retainedHandle and retainedHandle:IsVisible() and retainedHandle.previewMode==self.testMode then
