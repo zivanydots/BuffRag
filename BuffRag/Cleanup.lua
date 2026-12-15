@@ -14,6 +14,31 @@ function F:ActionMetadata(id)
     if dispelOverrides[id] then return dispelOverrides[id] end
     return (self.actionEffects or {})[id]or {}
 end
+
+
+local restoreMana={
+    [436]=true,[437]=true,[438]=true,[2023]=true,[11903]=true,
+    [17530]=true,[17531]=true,[21395]=true,[21396]=true,[1309726]=true,
+}
+local healthstones={}
+for _,itemID in ipairs(F.stoneTypes.health.items) do healthstones[itemID]=true end
+local function consumableSubclass(itemID)
+    if not (C_Item.GetItemInfoInstant and Enum and Enum.ItemClass and Enum.ItemConsumableSubclass) then return end
+    local ok,_,_,_,_,_,class,subclass=pcall(C_Item.GetItemInfoInstant,itemID)
+    if ok and public(class) and public(subclass) and class==Enum.ItemClass.Consumable then return subclass end
+end
+local function selfUseOnly(itemID,id,metadata,subclass)
+    if metadata.selfHealOnly or restoreMana[id] or (not id and healthstones[itemID]) then return true end
+    if metadata.heal or metadata.purge then return false end
+    if id and read(C_Spell.IsSelfBuff,id) then return true end
+    if not subclass then return false end
+    local kinds=Enum.ItemConsumableSubclass
+    if subclass~=kinds.Potion and subclass~=kinds.Elixir and subclass~=kinds.Flasksphials
+        and subclass~=kinds.Fooddrink then return false end
+
+    return not (read(C_Item.ItemHasRange,itemID) or read(C_Item.IsHarmfulItem,itemID)
+        or (id and (read(C_Spell.SpellHasRange,id) or read(C_Spell.IsSpellHarmful,id))))
+end
 function F:ItemCategory(entry)
     local metadata={}
     local effect,id
@@ -30,22 +55,22 @@ function F:ItemCategory(entry)
         end
         if id then metadata=self:ActionMetadata(id)end
     end
-    if not metadata.heal and C_Item.GetItemInfoInstant and Enum and Enum.ItemClass and Enum.ItemConsumableSubclass then
-        local _,_,_,_,_,class,subclass=C_Item.GetItemInfoInstant(entry.id)
-        if public(class) and public(subclass) and class==Enum.ItemClass.Consumable
-            and Enum.ItemConsumableSubclass.Bandage~=nil and subclass==Enum.ItemConsumableSubclass.Bandage then
-            metadata={heal=true}
-        end
+    local subclass=not metadata.heal and consumableSubclass(entry.id)
+    if subclass and subclass==Enum.ItemConsumableSubclass.Bandage then
+        metadata={heal=true}
     end
     local use=entry.useOn
-    if not use or use=='auto'then
-        if metadata.selfHealOnly then use='self'
-        elseif metadata.heal or metadata.cleanse then use=metadata.purge and 'either'or 'friendly'
+    local weapon=use=='mainhand' or use=='offhand'
+    local fixedSelf=not weapon and selfUseOnly(entry.id,id,metadata,subclass)
+    if fixedSelf then use='self'
+    elseif not use or use=='auto'then
+        if metadata.heal or metadata.cleanse then use=metadata.purge and 'either'or 'friendly'
         elseif metadata.purge then use='enemy'
         elseif public(id)and type(id)=='number'then
             local help=read(C_Spell.IsSpellHelpful,id)
             local harm=read(C_Spell.IsSpellHarmful,id)
-            use=help and(harm and 'either'or 'friendly')or(harm and 'enemy'or 'self')
+            if help==nil and harm==nil then use='friendly'
+            else use=help and(harm and 'either'or 'friendly')or(harm and 'enemy'or 'self') end
         else use='friendly'end
     end
     local role=entry.cleanupRole
@@ -53,18 +78,18 @@ function F:ItemCategory(entry)
     if not role or role=='auto'then role=metadata.cleanse and 'cleansing'or 'none' end
     local types=entry.cleanseTypes
     if not entry.cleanseOverride and(not types or not next(types))then types=metadata.cleanse end
-    return {useOn=use,role=role,cleanse=role=='cleansing'and types or nil,purge=metadata.purge}
+    return {useOn=use,fixedSelf=fixedSelf,selfOnly=weapon or use=='self',
+        role=role,cleanse=role=='cleansing'and types or nil,purge=metadata.purge}
 end
 function F:ItemTargetAllowed(category,unit,scope)
     local friendly=scope=='targetFriendly'or scope=='focusFriendly'or(scope~='target'and scope~='focus')
-    if category.useOn=='mainhand' or category.useOn=='offhand' then return scope=='self' end
-    if category.useOn=='self'then return scope=='self'end
+    if category.selfOnly then return scope=='self' end
     if category.useOn=='enemy'then return not friendly end
     if category.useOn=='friendly'then return friendly end
     return true
 end
-function F:ItemAction(entry,unit,scope)
-    local use=self:ItemCategory(entry).useOn
+function F:ItemAction(entry,unit,scope,category)
+    local use=(category or self:ItemCategory(entry)).useOn
     if use=='mainhand' or use=='offhand' then
         return {type='macro',macrotext='/use item:'..entry.id..'\n/use '..(use=='mainhand' and 16 or 17)}
     end

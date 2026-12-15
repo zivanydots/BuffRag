@@ -5,9 +5,9 @@ local queueAction='CLICK BuffRagActivateButton:LeftButton'
 function F:ItemKeyScopeAvailable(entry,scope)
     if not entry or not entry.enabled or not entry[scope]
         or not ((entry.buffVisible and self.db.itemsEnabled) or (entry.combat and self.db.combatClicks)) then return false end
-    local use=self:ItemCategory(entry).useOn
-    if use=='self' or use=='mainhand' or use=='offhand' then return scope=='self' end
-    if use=='enemy' then return scope=='target' or scope=='focus' end
+    local category=self:ItemCategory(entry)
+    if category.selfOnly then return scope=='self' end
+    if category.useOn=='enemy' then return scope=='target' or scope=='focus' end
     return true
 end
 

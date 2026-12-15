@@ -42,6 +42,8 @@ Warlocks who know **Demonic Sacrifice** can enable it on the Self frame in Buff 
 
 ## Bag Items
 
+Under **Enable for frame**, choose which frames show each item. For self-only items such as healing potions and Healthstones, only **Self** is available. You can turn Self off, and the other four checkboxes stay dimmed. Bandages can still be assigned to friendly frames.
+
 Drag a usable item from your bags onto **Bag Items**. Choose where its icon appears and whether it joins a buff queue. Move the **Bag Items** row in Buff Mode to choose where those items enter the buff order. Use the **Enable in Buff Mode** and **Enable in Combat Mode** columns to make an item available in either mode or both. The cog opens item options and a **Keybindings** tab with a shortcut for each enabled target. Party and Raid shortcuts use the unit frame under your mouse. Buff Mode item icons show an item's cooldown after use, so you can see when it is ready again.
 
 Newly added weapon oils, poisons, sharpening stones, weightstones and usable Warlock stones default to **Main-hand weapon**. Change the selected hand in item options if needed. Existing item choices are preserved.

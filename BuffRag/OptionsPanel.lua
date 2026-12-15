@@ -129,6 +129,43 @@ function F:StyleOptionsTableHeading(heading)
     heading:SetTextColor(1,.82,0)
     return heading
 end
+function F:AddCheckboxHeading(page,label,x,y,bypassShift,combatShift,width)
+    width=width or self.optionCheckboxSpacing
+    local heading=self:AddOptionsText(page,label,x+(32-width)/2,y,width)
+    self:StyleOptionsTableHeading(heading)
+    heading:SetWidth(width)
+    heading:SetJustifyH("CENTER")
+    self:FlexColumn(heading,bypassShift,combatShift)
+    return heading
+end
+function F:AddFrameScopeHeadings(page,scopeX,combatShift)
+    local labels={"Self","Party","Raid","Target","Focus"}
+    local step=self.optionCheckboxSpacing
+    local group=CreateFrame("Frame",nil,page)
+    group:SetPoint("TOPLEFT",scopeX+(32-step)/2,-52)
+    group:SetSize(#labels*step,14)
+    self:FlexColumn(group,step,combatShift)
+    local caption=self:StyleOptionsTableHeading(group:CreateFontString(nil,"OVERLAY"))
+    caption:SetText("Enable for frame")
+    caption:SetPoint("CENTER")
+    for _,side in ipairs({"LEFT","RIGHT"}) do
+        local isLeft=side=="LEFT"
+        local line=group:CreateTexture(nil,"ARTWORK")
+        line:SetHeight(1)
+        line:SetPoint(side,group,side,isLeft and 4 or -4,0)
+        line:SetPoint(isLeft and "RIGHT" or "LEFT",caption,side,isLeft and -6 or 6,0)
+        local cap=group:CreateTexture(nil,"ARTWORK")
+        cap:SetSize(1,6)
+        cap:SetPoint("TOP"..side,line,"TOP"..side)
+        for _,part in ipairs({line,cap}) do
+            part:SetSnapToPixelGrid(false);part:SetTexelSnappingBias(0)
+            part:SetColorTexture(1,.82,0,.65)
+        end
+    end
+    for index,label in ipairs(labels) do
+        self:AddCheckboxHeading(page,label,scopeX+(index-1)*step,-68,step,combatShift)
+    end
+end
 function F:StyleOptionsTableRow(row,index)
     local background=row:CreateTexture(nil,"BACKGROUND")
     background:SetAllPoints()

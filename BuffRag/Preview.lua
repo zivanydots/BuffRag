@@ -1081,8 +1081,10 @@ function F:RefreshTestUI(excludedNameplate)
                 local keep=context~="target"and context~="focus"and isSelf and F:KeepsEntry(entry)
                 if F:BuffRowEnabled(key)and(F:PreviewBuffEnabled(entry,scope)or keep)then
                     if entry.kind=="items"then
+                        local itemProfile=(scope=="target" or scope=="focus") and scope.."Friendly" or scope
                         for index,item in ipairs(F.db.items)do
-                            if item.enabled and item.buffVisible and item[scope]then
+                            if item.enabled and item.buffVisible and item[scope]
+                                and F:ItemTargetAllowed(F:ItemCategory(item),unit,itemProfile) then
                                 buffIcon(key,item.id,index,nil,nil,nil,item.queue
                                     or (F.db.bypassEnabled and item.prioritySelected))
                             end

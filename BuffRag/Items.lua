@@ -215,18 +215,10 @@ function F:CreateItemsPage(panel,page)
     F:FlexName(itemHeading,columnStep,columnStep)
     F.flexNames[#F.flexNames].content=content
     F:FlexColumn(F:StyleOptionsTableHeading(text("Status",statusX,-64,65)),columnStep,columnStep)
-    local combatHeading,bypassHeading
-    for index,label in ipairs({"Queue","Self","Party","Raid","Target","Focus","Bypass Q","Combat\nMode"}) do
-        local x=queueX-6+(index-1)*columnStep
-        local bypassShift=index<=6 and columnStep or 0
-        local combatShift=index<=7 and columnStep or 0
-        local heading=text(label,x,index==8 and -54 or -64,columnStep)
-        F:StyleOptionsTableHeading(heading)
-        heading:SetWidth(columnStep)
-        heading:SetJustifyH("CENTER");F:FlexColumn(heading,bypassShift,combatShift)
-        if index==8 then combatHeading=heading end
-        if label=="Bypass Q" then bypassHeading=heading end
-    end
+    F:AddCheckboxHeading(page,"Queue",queueX,-64,columnStep,columnStep)
+    F:AddFrameScopeHeadings(page,queueX+columnStep,columnStep)
+    local bypassHeading=F:AddCheckboxHeading(page,"Bypass Q",combatX-columnStep,-64,0,columnStep)
+    local combatHeading=F:AddCheckboxHeading(page,"Combat\nMode",combatX,-54)
     local hint=content.scroll:CreateFontString(nil,"OVERLAY","GameFontNormal")
     hint:SetText("Drag and drop a bag item to add.");hint:SetJustifyH("CENTER")
     hint:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",14,"")
@@ -272,7 +264,17 @@ function F:CreateItemsPage(panel,page)
             F:FlexColumn(checkbox,slot<=6 and columnStep or 0,slot<=7 and columnStep or 0)
             row[column]=checkbox
         end
-        for _,scope in ipairs({"self","party","raid","target","focus"}) do F:SetScopeTooltip(row[scope],scope) end
+        for _,scope in ipairs({"self","party","raid","target","focus"}) do
+            local key=scope
+            local check=row[key]
+            F:SetScopeTooltip(check,key)
+            check:SetScript("OnClick",function()
+                local entry=F.db.items[row.itemIndex]
+                if InCombatLockdown() or not entry or (key~="self" and row.selfOnly) then return end
+                entry[key]=check:GetChecked()
+                F:Refresh()
+            end)
+        end
         row.priority:SetScript("OnClick",function()
             local entry=F.db.items[row.itemIndex]
             if not InCombatLockdown() and F.db.bypassEnabled and entry and not entry.combat then entry.prioritySelected=row.priority:GetChecked(); F:Refresh() end
@@ -302,15 +304,6 @@ function F:CreateItemsPage(panel,page)
             GameTooltip:Show()
         end)
         row.buffVisible:SetScript("OnLeave",function()GameTooltip:Hide()end)
-        for _,scope in ipairs({"self","raid","target","focus"}) do
-            local key=scope
-            row[key]:SetScript("OnClick",function()
-                if not InCombatLockdown() and F.db.items[row.itemIndex] then F.db.items[row.itemIndex][key]=row[key]:GetChecked(); F:Refresh() end
-            end)
-        end
-        row.party:SetScript("OnClick",function()
-            if not InCombatLockdown() and F.db.items[row.itemIndex] then F.db.items[row.itemIndex].party=row.party:GetChecked(); F:Refresh() end
-        end)
         row.buff=CreateFrame("Button",nil,row,"UIPanelButtonTemplate"); row.buff:SetPoint("LEFT",cogX,0); row.buff:SetSize(24,24)
         local settingsIcon=row.buff:CreateTexture(nil,"OVERLAY")
         settingsIcon:SetAtlas("OptionsIcon-Brown")
@@ -380,18 +373,22 @@ function F:CreateItemsPage(panel,page)
                 local data=match.data
                 local queuesEnabled=not entry.combat and not InCombatLockdown()
                 local queueAlpha=queuesEnabled and 1 or .35
-                local weapon=entry.useOn=="mainhand" or entry.useOn=="offhand"
+                row.selfOnly=F:ItemCategory(entry).selfOnly
                 row.enabled:SetChecked(entry.enabled); row.queue:SetChecked(not entry.combat and entry.queue)
-                row.party:SetChecked(not weapon and entry.party==true); row.self:SetChecked(entry.self~=false); row.raid:SetChecked(not weapon and entry.raid==true)
-                for _,scope in ipairs({"party","raid","target","focus"}) do row[scope]:SetEnabled(not weapon and not InCombatLockdown()) end
+                row.self:SetChecked(entry.self~=false)
+
+                for _,scope in ipairs({"party","raid","target","focus"}) do
+                    local check=row[scope]
+                    check:SetChecked(not row.selfOnly and entry[scope]==true)
+                    check:SetEnabled(not row.selfOnly and not InCombatLockdown())
+                    check:SetAlpha(row.selfOnly and .35 or 1)
+                end
                 row.queue:SetEnabled(queuesEnabled)
                 row.queue:SetAlpha(queueAlpha); row.priority:SetAlpha(queueAlpha)
                 row.priority:SetChecked(not entry.combat and entry.prioritySelected==true); row.priority:SetEnabled(queuesEnabled)
                 row.priority:SetShown(F.db.bypassEnabled)
                 row.buffVisible:SetChecked(entry.buffVisible==true);row.buffVisible:SetEnabled(not InCombatLockdown())
                 row.combat:SetShown(F.db.combatClicks); row.combat:SetChecked(entry.combat==true); row.combat:SetEnabled(not InCombatLockdown())
-                row.focus:SetChecked(not weapon and entry.focus==true)
-                row.target:SetChecked(not weapon and entry.target==true)
                 row.name:SetText(data.name); row.status:SetText(data.status..(data.count>0 and (" ("..data.count..")") or ""))
                 F:ResizeRowNameTooltip(row.name)
                 row.icon:SetTexture(C_Item.GetItemIconByID and C_Item.GetItemIconByID(entry.id) or "Interface\\Icons\\INV_Misc_QuestionMark")

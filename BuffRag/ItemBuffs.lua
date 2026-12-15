@@ -120,7 +120,8 @@ function F:CreateItemBuffEditor(panel)
     combatTab:SetScript("OnClick",function()editor.optionPage="combat";panel:UpdateItemBuffEditor()end)
     local keyTab=self:CreateOptionsTab(editor,"Keybindings",140,22)
     keyTab:SetScript("OnClick",function()editor.optionPage="keys";panel:UpdateItemBuffEditor()end)
-    local targetHelp=self:AddOptionsText(editor,"Automatic chooses unit targets. For weapon oils and similar items, select the weapon to coat.",12,-126,436)
+    local targetHint="Automatic chooses unit targets. For weapon oils and similar items, select the weapon to coat."
+    local targetHelp=self:AddOptionsText(editor,targetHint,12,-126,436)
     self:AddOptionsText(buffOptions,"Buff detection",12,-164,436)
     local mode=CreateFrame("DropdownButton","BuffRagItemBuffMode",buffOptions,"WowStyle1DropdownTemplate")
     mode:SetPoint("TOPLEFT",12,-181); mode:SetSize(436,24); mode:SetDefaultText("Automatic")
@@ -163,6 +164,7 @@ function F:CreateItemBuffEditor(panel)
         control:SetPoint('TOPLEFT',132,y+6);control:SetSize(316,24)
         control:SetupMenu(function(_,root)
             local entry=F:FindCustomItem(editor.itemID);if not entry then return end
+            if field=='useOn' and F:ItemCategory(entry).fixedSelf then return end
             for _,choice in ipairs(choices)do
                 local value=choice[2]
                 root:CreateRadio(choice[1],function()return (entry[field]or 'auto')==value end,function()
@@ -312,6 +314,7 @@ function F:CreateItemBuffEditor(panel)
         local pickBuff=page=="buff" and entry.buffMode=="spell"
         buffLabel:SetShown(pickBuff);buff:SetShown(pickBuff);buff:SetEnabled(pickBuff)
         local category=F:ItemCategory(entry)
+        targetHelp:SetText(category.fixedSelf and "You can only use this item on yourself." or targetHint)
         local cleansing=page=="combat" and category.role=="cleansing"
         typesLabel:SetShown(cleansing)
         reminders:SetShown(cleansing)
@@ -343,7 +346,9 @@ function F:CreateItemBuffEditor(panel)
         for _,setting in ipairs(categoryControls)do
             local label='Automatic'
             for _,choice in ipairs(setting.choices)do if choice[2]==entry[setting.field]then label=choice[1]end end
-            setting.control:SetDefaultText(label);setting.control:SetEnabled(not InCombatLockdown())
+            local fixedSelf=setting.field=='useOn' and category.fixedSelf
+            setting.control:SetDefaultText(fixedSelf and 'Self' or label)
+            setting.control:SetEnabled(not fixedSelf and not InCombatLockdown())
             if (setting.field=='useOn' or page=="combat") and setting.control.GenerateMenu then setting.control:GenerateMenu()end
         end
         for kind,check in pairs(typeChecks)do check:SetChecked(category.cleanse and category.cleanse[kind]);check:SetEnabled(not InCombatLockdown())end

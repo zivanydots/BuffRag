@@ -644,10 +644,11 @@ function F:BuildCandidates(unit,context)
                 if self.db.itemsEnabled then
                     for itemIndex,item in ipairs(self.db.items) do
                         local profile=(scope=='target'or scope=='focus')and scope..'Friendly'or scope
-                        if item.enabled and item.buffVisible and item[scope]and self:ItemTargetAllowed(self:ItemCategory(item),unit,profile)then
+                        local category=item.enabled and item.buffVisible and item[scope] and self:ItemCategory(item)
+                        if category and self:ItemTargetAllowed(category,unit,profile)then
                             local data=self:CustomItemData(item.id,unit)
                             if not data.buffActive then
-                                local action=self:ItemAction(item,unit,profile)
+                                local action=self:ItemAction(item,unit,profile,category)
                                 if not data.usable then action={type=""} end
                                 result[#result+1]={key="items",name=data.name,itemID=item.id,customItem=item.id,itemIndex=itemIndex,
                                     score=index+itemIndex/(itemIndex+1),unit=unit,action=action,ready=data.ready,itemMissing=data.count==0,queue=item.queue,

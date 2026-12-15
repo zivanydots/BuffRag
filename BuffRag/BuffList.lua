@@ -28,15 +28,6 @@ function F:CreateBuffList(panel,page)
     local queueX=optionX-dropdownGap-checkboxWidth
     local queueWidth=2*columnStep
     local nameWidth=optionX-queueWidth-nameX-8
-    local function column(label,x,y,bypassShift,width)
-        width=width or columnStep
-        local heading=self:AddOptionsText(page,label,x+(checkboxWidth-width)/2,y or -64,width)
-        self:StyleOptionsTableHeading(heading)
-        heading:SetWidth(width)
-        heading:SetJustifyH("CENTER")
-        F:FlexColumn(heading,bypassShift)
-        return heading
-    end
 
     local function centeredTitle(label,centerX,y)
         local heading=self:StyleOptionsTableHeading(page:CreateFontString(nil,"OVERLAY"))
@@ -76,37 +67,15 @@ function F:CreateBuffList(panel,page)
     end)
     panel.buffQueueKeybind=link
     panel:UpdateBindingControl()
-    local bypassHeading=column("Bypass Q",priorityX,-64,0,60)
+    local bypassHeading=self:AddCheckboxHeading(page,"Bypass Q",priorityX,-64,0,0,60)
     local nameHeading=self:AddOptionsText(page,"Buff / Ability",iconX,-64,nameWidth+34)
     self:StyleOptionsTableHeading(nameHeading)
     nameHeading:SetJustifyH("CENTER")
     self:FlexName(nameHeading,columnStep)
     self.flexNames[#self.flexNames].content=content
     if hasEarly then centeredTitle("Reapply early",earlyX+earlyWidth/2,-64) end
-    local scopeLabels={"Self","Party","Raid","Target","Focus"}
-    local scopeGroup=CreateFrame("Frame",nil,page)
-    scopeGroup:SetPoint("TOPLEFT",scopeX-6,-52)
-    scopeGroup:SetSize(#scopeLabels*columnStep,14)
-    self:FlexColumn(scopeGroup,columnStep)
-    local caption=self:StyleOptionsTableHeading(scopeGroup:CreateFontString(nil,"OVERLAY"))
-    caption:SetText("Enable for frame")
-    caption:SetPoint("CENTER")
-    for _,side in ipairs({"LEFT","RIGHT"}) do
-        local left=side=="LEFT"
-        local line=scopeGroup:CreateTexture(nil,"ARTWORK")
-        line:SetHeight(1)
-        line:SetPoint(side,scopeGroup,side,left and 4 or -4,0)
-        line:SetPoint(left and "RIGHT" or "LEFT",caption,side,left and -6 or 6,0)
-        local cap=scopeGroup:CreateTexture(nil,"ARTWORK")
-        cap:SetSize(1,6)
-        cap:SetPoint("TOP"..side,line,"TOP"..side)
-        for _,part in ipairs({line,cap}) do
-            part:SetSnapToPixelGrid(false);part:SetTexelSnappingBias(0)
-            part:SetColorTexture(1,.82,0,.65)
-        end
-    end
-    for index,label in ipairs(scopeLabels) do column(label,scopeX+(index-1)*columnStep,-68,columnStep) end
-    if hasKeep then panel.keepHeading=column("Keep\nin bag",lastCheckboxX,-54) end
+    self:AddFrameScopeHeadings(page,scopeX)
+    if hasKeep then panel.keepHeading=self:AddCheckboxHeading(page,"Keep\nin bag",lastCheckboxX,-54) end
     local rows={}
     local search=F:CreateListSearch(page,function() panel:UpdateBuffRows();content.scroll:SetVerticalScroll(0) end)
     panel.buffSearch=search
