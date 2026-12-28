@@ -48,6 +48,8 @@ Drag a usable item from your bags onto **Bag Items**. Choose where its icon appe
 
 Newly added weapon oils, poisons, sharpening stones, weightstones and usable Warlock stones default to **Main-hand weapon**. Change the selected hand in item options if needed. Existing item choices are preserved.
 
+If you try to buff your fishing pole, Buff Rag gives you a private raid warning and a chat reminder. Both share a five-second cooldown. You can still apply the buff if WoW allows it.
+
 With Combat Mode enabled, tick **Enable in Combat Mode** for items you want to use there and choose their frames. Move the **Bag Items** row on the relevant Combat Mode frame tab to position those icons. A bandage can remain available on friendly frames in both modes; you can also add an Iron Grenade for PvP. Combat items stay out of the buff queues, even when their Buff Mode icons are enabled.
 
 ![Bag Items list showing item targets and mode options](BuffRag%20v0.2.35%20Screenshots/bag-items-list.png)

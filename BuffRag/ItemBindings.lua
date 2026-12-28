@@ -119,7 +119,9 @@ function F:SyncItemKeybinds()
                     and not (self.combatKeyActionNames and self.combatKeyActionNames[override])
                     and not (self.itemKeyActionNames and self.itemKeyActionNames[override])
                 if not external and (not action or action=='' or binding.keybindOverride==action) then
-                    active[#active+1]={key=key,macro=self:ItemKeyMacro(entry,scope)}
+                    active[#active+1]={key=key,macro=self:ItemKeyMacro(entry,scope),
+                        mainHandItem=entry.useOn=='mainhand' and entry.id or nil,
+                        combat=entry.combat and self.db.combatClicks,buff=entry.buffVisible and self.db.itemsEnabled}
                 end
             end
         end
@@ -140,9 +142,15 @@ function F:SyncItemKeybinds()
             button:SetAttribute('checkselfcast',false)
             button:SetAttribute('checkfocuscast',false)
             button:SetAttribute('*type1','macro')
+            button:SetScript('PreClick',function(control)
+                local route=control.route
+                local combat=InCombatLockdown()
+                if (combat and route.combat) or (not combat and route.buff) then F:WarnFishingPole(route) end
+            end)
             self.itemKeyPool[index]=button
             self.itemKeyActionNames['CLICK '..button:GetName()..':LeftButton']=true
         end
+        button.route=route
         button:SetAttribute('*macrotext1',route.macro)
         changed=changed or self.itemKeyAssignments[index]~=route.key
     end

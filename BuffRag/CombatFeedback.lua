@@ -161,7 +161,9 @@ function F:PrepareCastFeedback(button,candidate,allowed)
 end
 
 function F:BeginIconCast(button,mouseButton,down)
-    if not public(mouseButton) or mouseButton~="LeftButton" or not public(down) or down then return end
+    if not public(mouseButton) or not public(down) or down then return end
+    if mouseButton=="LeftButton" or button.combatModifier then self:WarnFishingPole(button.castAction) end
+    if mouseButton~="LeftButton" then return end
     if (not InCombatLockdown()and not self:IsDuelCombat() and not button.cleanupOnly and not button.outOfCombat)or self.testUI or not self.db or not self.db.combatClicks or (not button.castFeedbackAllowed and not button.castHoldEligible) then return end
     self:ClearIconFeedback(button)
     self.cooldownGeneration=(self.cooldownGeneration or 0)+1

@@ -615,6 +615,7 @@ function F:BuffCandidate(entry,unit,prepare,chosenRank)
             or {type="macro",macrotext=self:TargetMacro(result.unit,nil,result.itemID)}
     elseif self:IsSelf(result.unit) then result.action={type="spell",spell=id}
     else result.action={type="macro",macrotext=self:TargetMacro(result.unit,id)} end
+    if kind=="weapon" or result.weaponItem then result.action.weaponBuff=true end
     return result
 end
 function F:CandidateForEntry(entry,unit,context)
@@ -661,7 +662,7 @@ function F:BuildCandidates(unit,context)
                 local candidate=self:CandidateForEntry(entry,unit,context)
                 if candidate then
                     if candidate.spellID and candidate.action.type=="macro" and candidate.unit==unit then
-                        candidate.queueAction={type="spell",spell=candidate.spellID}
+                        candidate.queueAction={type="spell",spell=candidate.spellID,weaponBuff=candidate.action.weaponBuff}
                     end
                     candidate.queue=candidate.queue and self.db.standardQueue[key]~=false
                     candidate.score=index
@@ -789,6 +790,7 @@ function F:PrepareBuffQueueClick(button,frame,mouse,down)
     end
     local action,blocked,outOfRange=self:SelectFrameQueueAction(queue,priority)
     self:SetQueueMouseAction(button,mouseIndex,action or blocked)
+    self:WarnFishingPole(action or blocked)
     if not action and not blocked and outOfRange and UIErrorsFrame then
         local message=SPELL_FAILED_OUT_OF_RANGE or ERR_OUT_OF_RANGE
         if message then UIErrorsFrame:AddMessage(message,1,.1,.1) end
@@ -950,6 +952,7 @@ function F:Refresh(triggers)
                 and square.combatOnly and not square.cleanupOnly and not square.outOfCombat)
             square:SetAttribute("combat-alpha",self.db.combatOpacity/100)
             square:SetAttribute("buff-action",candidate.action.type)
+            square.castAction=candidate.action
             self:SetAction(square,"",candidate.action)
             self:PaintIcon(square,candidate.spellID,candidate.itemID,candidate.creation)
             if candidate.rankBadge then square.text:SetText("R"..candidate.rankBadge) end

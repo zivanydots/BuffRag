@@ -1,6 +1,6 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.64"
+F.version = "0.2.65"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
@@ -524,6 +524,9 @@ function F:UpdateActivation()
 
 
         button:RegisterForClicks("AnyDown")
+        button:SetScript("PreClick",function(_,mouse)
+            if mouse=="LeftButton" and not InCombatLockdown() then F:WarnFishingPole(F.selfAction) end
+        end)
         button:SetAttribute("useOnKeyDown", true)
         button:SetAttribute("unit", "player")
         button:SetAttribute("checkselfcast", false)
@@ -908,7 +911,7 @@ function F:UpdateBagItemFlyout(button,candidates)
                 itemButton.backing:SetColorTexture(.08,.07,.06,.96)
                 if GameTooltip:GetOwner()==itemButton then GameTooltip:Hide() end
             end)
-            row:SetScript("PreClick",function(itemButton,_,down)
+            row:SetScript("PreClick",function(itemButton,mouse,down)
                 if down or InCombatLockdown() then return end
                 local queue=button.buffQueue
                 local unit=queue and F:FrameUnit(flyout.frame,queue.kind)
@@ -924,6 +927,8 @@ function F:UpdateBagItemFlyout(button,candidates)
                     or F:CustomItemCount(itemButton.itemID)==0 then
                     F:SetQueueMouseAction(itemButton,1,nil)
                     F:RequestRefresh("Bag Item target changed")
+                elseif mouse=="LeftButton" then
+                    F:WarnFishingPole(itemButton.castAction)
                 end
             end)
             row:SetScript("PostClick",function(_,_,down)
@@ -935,6 +940,7 @@ function F:UpdateBagItemFlyout(button,candidates)
             flyout.buttons[index]=row
         end
         row.buffUnit=candidate.unit
+        row.castAction=candidate.action
         row.itemID=candidate.itemID
         row.itemName=public(candidate.name) and type(candidate.name)=="string" and candidate.name or ("Item #"..candidate.itemID)
         row.label:SetText(row.itemName)

@@ -821,5 +821,6 @@ function F:CombatSpellAction(group,unit,id,scope)
     end
     local condition="[@"..unit..",exists,"..(qualifier and qualifier.."," or "")..(group.deadTarget and "dead" or "nodead").."] "
     if group.deadTarget and not self:IsBattleResurrection(id) then guard=guard.."/stopmacro [combat]\n" end
-    return {type="macro",macrotext=guard.."/cast "..condition..spell}
+    return {type="macro",macrotext=guard.."/cast "..condition..spell,
+        weaponBuff=group.source and group.source.kind=="weapon" or nil}
 end

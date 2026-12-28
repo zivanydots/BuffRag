@@ -46,6 +46,35 @@ function F:BagItemReady(id)
 
     return duration==0 or start==0 or start+duration<=GetTime()
 end
+
+
+function F:WarnFishingPole(action)
+    if not action or not (action.weaponBuff or action.mainHandItem) or self.testUI then return end
+    local now=GetTime()
+    if self.lastPoleWarning and now-self.lastPoleWarning<5 then return end
+    local weapon=GetInventoryItemID and GetInventoryItemID("player",16)
+    if (issecretvalue and issecretvalue(weapon)) or not weapon or not C_Item.GetItemInfoInstant then return end
+    local _,_,_,_,_,class,subclass=C_Item.GetItemInfoInstant(weapon)
+    if issecretvalue and (issecretvalue(class) or issecretvalue(subclass)) then return end
+    if class~=(Enum and Enum.ItemClass and Enum.ItemClass.Weapon or 2)
+        or subclass~=(Enum and Enum.ItemWeaponSubclass and Enum.ItemWeaponSubclass.Fishingpole or 20) then return end
+
+    if action.mainHandItem and self:DefaultCustomItemUseOn(action.mainHandItem)~="mainhand" then return end
+    self.lastPoleWarning=now
+
+    local setup="Buffing your fishing pole?"
+    local punchline="What are you trying to catch, Ragnaros?"
+    self:Print(setup.." "..punchline)
+    local message=setup.."\n"..punchline
+    local color=ChatTypeInfo and ChatTypeInfo.RAID_WARNING or {r=1,g=.28,b=0}
+    if RaidWarningFrame and RaidWarningFrame.AddMessage then
+        RaidWarningFrame:AddMessage(message,color,5)
+    elseif RaidWarningFrame and RaidNotice_AddMessage then
+        RaidNotice_AddMessage(RaidWarningFrame,message,color,5)
+    elseif UIErrorsFrame then
+        UIErrorsFrame:AddMessage(message,color.r,color.g,color.b)
+    end
+end
 function F:WeaponCoatingSlotAvailable(slot)
     local weapon=GetInventoryItemID and GetInventoryItemID("player",slot)
     if not weapon or (issecretvalue and issecretvalue(weapon)) then return false end

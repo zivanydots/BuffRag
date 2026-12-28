@@ -73,7 +73,7 @@ function F:PoisonCandidate(entry,unit,prepare,preparedSlot)
     if not slot then return end
     local item,usable=self:PoisonItem(entry)
     local count=self:CustomItemCount(item)
-    local action=usable and count>0 and {type="macro",macrotext="/use item:"..item.."\n/use "..slot} or {type=""}
+    local action=usable and count>0 and {type="macro",macrotext="/use item:"..item.."\n/use "..slot,weaponBuff=slot==16} or {type=""}
     return {key=entry.key,name=entry.label,itemID=item,customItem=item,poison=true,weaponSlot=slot,unit="player",queue=true,
         ready=usable and count>0 and self:BagItemReady(item),action=action}
 end

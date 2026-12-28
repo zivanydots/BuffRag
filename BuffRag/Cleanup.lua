@@ -91,7 +91,8 @@ end
 function F:ItemAction(entry,unit,scope,category)
     local use=(category or self:ItemCategory(entry)).useOn
     if use=='mainhand' or use=='offhand' then
-        return {type='macro',macrotext='/use item:'..entry.id..'\n/use '..(use=='mainhand' and 16 or 17)}
+        return {type='macro',macrotext='/use item:'..entry.id..'\n/use '..(use=='mainhand' and 16 or 17),
+            mainHandItem=use=='mainhand' and entry.id or nil}
     end
     local qualifier=(scope=='target'or scope=='focus')and 'harm'or 'help'
     if use=='self'then unit='player';qualifier='help'end
