@@ -244,8 +244,8 @@ function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
                 local selected=item.enabled and item.combat and self:CombatScopeSelected(item,base)
                 local category=selected and self:ItemCategory(item)
                 if category and (not category.selfOnly or item.self~=false) and self:ItemTargetAllowed(category,unit,scope)then
-                    local data=self:CustomItemData(item.id,unit)
-                    if data.usable then result[#result+1]={key='items',name=data.name,itemID=item.id,customItem=item.id,itemIndex=index,unit=unit,
+                    local data=self:CustomItemData(item.id,unit,category)
+                    if data.usable and not data.hidden then result[#result+1]={key='items',name=data.name,itemID=item.id,customItem=item.id,itemIndex=index,unit=unit,
                         combatOnly=true,combatPosition=row.combatPosition+index/(#self.db.items+1),profile=scope,
                         effects=category,dispelReminders=item.dispelReminders~=false,targetRule=scope:find('Friendly',1,true)and 'friendly'or((scope=='target'or scope=='focus')and 'enemy'or nil),
                         action=self:ItemAction(item,unit,scope,category)}end

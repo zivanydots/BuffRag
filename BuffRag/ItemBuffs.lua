@@ -50,11 +50,15 @@ end
 function F:FindCustomItem(id)
     for _,entry in ipairs(self.db.items) do if entry.id==id then return entry end end
 end
-function F:IsCustomItemBuffActive(id,itemName,unit)
+function F:IsCustomItemBuffActive(id,itemName,unit,fishing)
     if InCombatLockdown() then return false end
     local entry=self:FindCustomItem(id)
-    if not entry or entry.buffMode=="off" then return false end
+    if not entry then return false end
+    if not fishing and entry.useOn=="fishingpole" then fishing=self:FishingItemKind(id) or "lure" end
+    if fishing=="line" then return self:WeaponCoatingActive(16,fishing) end
+    if entry.buffMode=="off" then return false end
     if entry.buffMode=="auto" then
+        if fishing then return self:WeaponCoatingActive(16,fishing) end
         if entry.useOn=="mainhand" then return self:WeaponCoatingActive(16) end
         if entry.useOn=="offhand" then return self:WeaponCoatingActive(17) end
     end
@@ -164,20 +168,26 @@ function F:CreateItemBuffEditor(panel)
         control:SetPoint('TOPLEFT',132,y+6);control:SetSize(316,24)
         control:SetupMenu(function(_,root)
             local entry=F:FindCustomItem(editor.itemID);if not entry then return end
-            if field=='useOn' and F:ItemCategory(entry).fixedSelf then return end
+            if field=='useOn' then
+                local category=F:ItemCategory(entry)
+                if category.fixedSelf or category.fixedPole then return end
+            end
             for _,choice in ipairs(choices)do
                 local value=choice[2]
                 root:CreateRadio(choice[1],function()return (entry[field]or 'auto')==value end,function()
                     if InCombatLockdown()then return end
+                    if field=='useOn' and value=='fishingpole' and entry.useOn~=value then
+                        entry.queue,entry.prioritySelected,entry.buffMode=false,false,'auto'
+                    end
                     entry[field]=value
-                    if field=='useOn' and (value=='mainhand' or value=='offhand') then entry.self=true end
+                    if field=='useOn' and (value=='mainhand' or value=='offhand' or value=='fishingpole') then entry.self=true end
                     F:Refresh()
                 end)
             end
         end)
         categoryControls[#categoryControls+1]={control=control,caption=caption,field=field,choices=choices}
     end
-    categoryDropdown(editor,'Use item on','useOn',-95,{{'Automatic','auto'},{'Self','self'},{'Friendly (including self)','friendly'},{'Enemy','enemy'},{'Either','either'},{'Main-hand weapon','mainhand'},{'Off-hand weapon','offhand'}})
+    categoryDropdown(editor,'Use item on','useOn',-95,{{'Automatic','auto'},{'Self','self'},{'Friendly (including self)','friendly'},{'Enemy','enemy'},{'Either','either'},{'Main-hand weapon','mainhand'},{'Off-hand weapon','offhand'},{'Fishing pole','fishingpole'}})
     categoryDropdown(combatOptions,'Post-combat role','cleanupRole',-164,{{'Automatic','auto'},{'None','none'},{'Cleansing','cleansing'}})
     self:AddOptionsText(combatOptions,'Automatic detects cleansing items. Choose Cleansing if this item removes a debuff but was not detected.',12,-195,436)
     local typesLabel=self:AddOptionsText(combatOptions,'Cleansing types (override)',12,-222,436)
@@ -311,10 +321,14 @@ function F:CreateItemBuffEditor(panel)
             local shown=page~='keys' and (setting.field=='useOn' or page=='combat')
             setting.control:SetShown(shown);setting.caption:SetShown(shown)
         end
-        local pickBuff=page=="buff" and entry.buffMode=="spell"
-        buffLabel:SetShown(pickBuff);buff:SetShown(pickBuff);buff:SetEnabled(pickBuff)
         local category=F:ItemCategory(entry)
-        targetHelp:SetText(category.fixedSelf and "You can only use this item on yourself." or targetHint)
+        local permanent=category.fishing=='line'
+        local pickBuff=page=="buff" and not permanent and entry.buffMode=="spell"
+        mode:SetEnabled(not permanent and not InCombatLockdown())
+        buffLabel:SetShown(pickBuff);buff:SetShown(pickBuff);buff:SetEnabled(pickBuff)
+        targetHelp:SetText(category.fishing=='line' and "Apply this permanent fishing line manually. It stays out of the queue."
+            or category.fishing and "Only appears on Self while you have a fishing pole equipped."
+            or category.fixedSelf and "You can only use this item on yourself." or targetHint)
         local cleansing=page=="combat" and category.role=="cleansing"
         typesLabel:SetShown(cleansing)
         reminders:SetShown(cleansing)
@@ -339,21 +353,23 @@ function F:CreateItemBuffEditor(panel)
         if page=="buff" and mode.GenerateMenu then mode:GenerateMenu() end
         if pickBuff and buff.GenerateMenu then buff:GenerateMenu() end
         hint:SetPoint("TOPLEFT",12,pickBuff and -265 or -212)
-        hint:SetText(pickBuff and "Use the item on yourself, then choose its active buff."
+        hint:SetText(category.fishing=='line' and "The icon hides when the line is fitted."
+            or pickBuff and "Use the item on yourself, then choose its active buff."
             or (entry.buffMode=="off" and "The icon stays available while this item is eligible."
+            or category.fishing and "The icon returns when your lure expires."
             or ((entry.useOn=='mainhand' or entry.useOn=='offhand') and "The icon returns when the weapon's temporary coating expires."
             or "The icon returns when the matched buff expires or is removed.")))
         for _,setting in ipairs(categoryControls)do
             local label='Automatic'
             for _,choice in ipairs(setting.choices)do if choice[2]==entry[setting.field]then label=choice[1]end end
-            local fixedSelf=setting.field=='useOn' and category.fixedSelf
-            setting.control:SetDefaultText(fixedSelf and 'Self' or label)
-            setting.control:SetEnabled(not fixedSelf and not InCombatLockdown())
+            local fixed=setting.field=='useOn' and (category.fixedSelf and 'Self' or category.fixedPole and 'Fishing pole')
+            setting.control:SetDefaultText(fixed or label)
+            setting.control:SetEnabled(not fixed and not InCombatLockdown())
             if (setting.field=='useOn' or page=="combat") and setting.control.GenerateMenu then setting.control:GenerateMenu()end
         end
         for kind,check in pairs(typeChecks)do check:SetChecked(category.cleanse and category.cleanse[kind]);check:SetEnabled(not InCombatLockdown())end
         reminders:SetChecked(entry.dispelReminders~=false);reminders:SetEnabled(not InCombatLockdown())
-        local useLabel=category.useOn=='mainhand' and 'Main-hand weapon' or category.useOn=='offhand' and 'Off-hand weapon' or category.useOn
+        local useLabel=category.fishing and 'Fishing pole' or category.useOn=='mainhand' and 'Main-hand weapon' or category.useOn=='offhand' and 'Off-hand weapon' or category.useOn
         categoryHint:SetText('Resolved use: '..useLabel..(page=="combat" and ('  |  Post-combat: '..category.role) or ''))
     end
     editor:SetScript("OnShow",function() F:RefreshItemBuffs() end)

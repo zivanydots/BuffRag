@@ -1,4 +1,15 @@
 local _, F = ...
+
+
+local lureItems={
+    [6529]=true, [6530]=true, [6532]=true, [6533]=true,
+    [6811]=true, [7307]=true, [268880]=true,
+}
+local lureSpells={[8087]=true,[8088]=true,[8089]=true,[8090]=true,[8532]=true,[9092]=true}
+function F:FishingItemKind(id,spell)
+    if id==19971 or spell==24302 then return "line" end
+    if lureItems[id] or lureSpells[spell] then return "lure" end
+end
 function F:NormalizeItems(items)
     local result,seen={},{}
     for _,entry in ipairs(type(items)=="table" and items or {}) do
@@ -46,19 +57,21 @@ function F:BagItemReady(id)
 
     return duration==0 or start==0 or start+duration<=GetTime()
 end
+function F:FishingPoleEquipped()
+    local weapon=GetInventoryItemID and GetInventoryItemID("player",16)
+    if (issecretvalue and issecretvalue(weapon)) or not weapon or not C_Item.GetItemInfoInstant then return false end
+    local _,_,_,_,_,class,subclass=C_Item.GetItemInfoInstant(weapon)
+    if issecretvalue and (issecretvalue(class) or issecretvalue(subclass)) then return false end
+    return class==(Enum and Enum.ItemClass and Enum.ItemClass.Weapon or 2)
+        and subclass==(Enum and Enum.ItemWeaponSubclass and Enum.ItemWeaponSubclass.Fishingpole or 20)
+end
 
 
 function F:WarnFishingPole(action)
     if not action or not (action.weaponBuff or action.mainHandItem) or self.testUI then return end
     local now=GetTime()
     if self.lastPoleWarning and now-self.lastPoleWarning<5 then return end
-    local weapon=GetInventoryItemID and GetInventoryItemID("player",16)
-    if (issecretvalue and issecretvalue(weapon)) or not weapon or not C_Item.GetItemInfoInstant then return end
-    local _,_,_,_,_,class,subclass=C_Item.GetItemInfoInstant(weapon)
-    if issecretvalue and (issecretvalue(class) or issecretvalue(subclass)) then return end
-    if class~=(Enum and Enum.ItemClass and Enum.ItemClass.Weapon or 2)
-        or subclass~=(Enum and Enum.ItemWeaponSubclass and Enum.ItemWeaponSubclass.Fishingpole or 20) then return end
-
+    if not self:FishingPoleEquipped() then return end
     if action.mainHandItem and self:DefaultCustomItemUseOn(action.mainHandItem)~="mainhand" then return end
     self.lastPoleWarning=now
 
@@ -84,7 +97,7 @@ function F:WeaponCoatingSlotAvailable(slot)
     end
     return true
 end
-function F:WeaponCoatingActive(slot)
+function F:WeaponCoatingActive(slot,fishing)
     local types=Enum and Enum.ItemEnchantType
     local slots=Enum and Enum.WeaponSlot
     if C_Item.GetWeaponEnchantInfo and types and types.Temporary~=nil and slots then
@@ -93,36 +106,60 @@ function F:WeaponCoatingActive(slot)
         local list=C_Item.GetWeaponEnchantInfo(weaponSlot)
         if (issecretvalue and issecretvalue(list)) or type(list)~="table" then return true end
         for _,enchant in ipairs(list) do
-            if (issecretvalue and issecretvalue(enchant)) then return true end
-            if enchant.hasEnchant and enchant.enchantType==types.Temporary then return true end
+            if issecretvalue and (issecretvalue(enchant) or issecretvalue(enchant.hasEnchant)
+                or issecretvalue(enchant.enchantType)) then return true end
+            if enchant.hasEnchant then
+                if fishing=="line" then
+                    if enchant.enchantType==types.Permanent and
+                        ((issecretvalue and issecretvalue(enchant.enchantID)) or enchant.enchantID==2603) then return true end
+                elseif enchant.enchantType==types.Temporary then
+                    if fishing then self:ScheduleLureExpiry(enchant.timeLeft) end
+                    return true
+                end
+            end
         end
         return false
     end
-    if GetWeaponEnchantInfo then
-        local main,_,_,_,off=GetWeaponEnchantInfo()
-        local active=slot==17 and off or main
+    if GetWeaponEnchantInfo and fishing~="line" then
+        local main,timeLeft,_,_,off=GetWeaponEnchantInfo()
+        local active=main
+        if slot==17 then active=off end
+        if fishing and not (issecretvalue and issecretvalue(active)) and active then self:ScheduleLureExpiry(timeLeft) end
         return (issecretvalue and issecretvalue(active)) or not not active
     end
     return false
 end
-function F:CustomItemData(id,unit)
+function F:ScheduleLureExpiry(timeLeft)
+    if (issecretvalue and issecretvalue(timeLeft)) or type(timeLeft)~="number" or timeLeft<=0 then return end
+
+    local due=math.ceil(GetTime()+timeLeft/1000)
+    if not self.earlyBuffNextAt or due<self.earlyBuffNextAt then self.earlyBuffNextAt=due end
+end
+function F:CustomItemData(id,unit,category)
     local name=C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
     self.itemRequests=self.itemRequests or {}
     if not name and not self.itemRequests[id] and C_Item.RequestLoadItemDataByID then
         self.itemRequests[id]="pending"; C_Item.RequestLoadItemDataByID(id)
     end
     local entry=self:FindCustomItem(id)
+    category=category or (entry and self:ItemCategory(entry))
+    local fishing=category and category.fishing
     local slot=entry and (entry.useOn=="mainhand" and 16 or entry.useOn=="offhand" and 17)
     local weaponReady=not slot or self:WeaponCoatingSlotAvailable(slot)
+    if fishing then weaponReady=self:FishingPoleEquipped() end
     local usable=not self:IsCustomItemEquipment(id) and weaponReady
     local count=self:CustomItemCount(id)
-    local buffActive=usable and self:IsCustomItemBuffActive(id,name,unit or "player") or false
+    local buffActive=usable and self:IsCustomItemBuffActive(id,name,unit or "player",fishing) or false
     local ready=usable and not buffActive and count>0 and self:BagItemReady(id)
     local status=buffActive and (slot and "Weapon coated" or "Buff active") or (not weaponReady and "No weapon" or (not usable and "Equipment unsupported" or (not name and (self.itemRequests[id]=="failed" and "Unknown item" or "Loading...")
         or (count==0 and "Not carried" or (ready and "Ready" or "Cooldown")))))
-    return {name=name or ("Item #"..id),count=count,ready=ready,usable=usable,status=status,buffActive=buffActive}
+    if fishing and not weaponReady then status="No pole"
+    elseif fishing and buffActive then status=fishing=="line" and "Line fitted" or "Lure active" end
+    return {name=name or ("Item #"..id),count=count,ready=ready,usable=usable,status=status,buffActive=buffActive,
+        hidden=fishing and (not usable or buffActive or count==0)}
 end
 function F:DefaultCustomItemUseOn(id)
+    if self:FishingItemKind(id) or self:FishingItemKind(id,self:ItemUseSpellID(id)) then return "fishingpole" end
     if not C_Item.GetItemNameByID then return "auto" end
     local name=C_Item.GetItemNameByID(id)
     if (issecretvalue and issecretvalue(name)) or type(name)~="string" then return "auto" end
@@ -149,7 +186,8 @@ function F:AddCustomItem(input)
     if not id or id<=0 or id>2147483647 or id~=math.floor(id) then return false,"Drop an item here, or paste its item link / ID." end
     if self:IsCustomItemEquipment(id) then return false,"Equipment is not supported. Add an item used from your bags." end
     for _,entry in ipairs(self.db.items) do if entry.id==id then return false,"That item is already in your list." end end
-    self.db.items[#self.db.items+1]={id=id,enabled=true,buffVisible=true,queue=true,self=true,party=false,raid=false,target=false,focus=false,prioritySelected=false,buffMode="auto",useOn=self:DefaultCustomItemUseOn(id),cleanupRole='auto'}
+    local use=self:DefaultCustomItemUseOn(id)
+    self.db.items[#self.db.items+1]={id=id,enabled=true,buffVisible=true,queue=use~="fishingpole",self=true,party=false,raid=false,target=false,focus=false,prioritySelected=false,buffMode="auto",useOn=use,cleanupRole='auto'}
     self.db.selfPriority=self:NormalizeSelfPriority(self.db.selfPriority)
     self:Refresh()
     return true
@@ -206,8 +244,14 @@ function F:CreateItemsPage(panel,page)
         return F:AddOptionsText(page,value,x,y,width or 950)
     end
     F:AddPrimaryOptionsHeading(page,"Custom bag items",0,0)
-    F:FlexName(text("Add items from your bags and choose where and when you can use them.",0,-30))
-    local message=text("",0,-46,330); message:SetTextColor(1,.4,.3)
+    local instructions="Add items from your bags and choose where and when you can use them."
+    local message=text(instructions,0,-30)
+    F:FlexName(message)
+    local messageTime
+    local function showDropMessage(reason)
+        message:SetText(reason and ("|cffff664d"..reason.."|r") or instructions)
+        messageTime=reason and 4
+    end
 
 
 
@@ -219,13 +263,17 @@ function F:CreateItemsPage(panel,page)
         local kind,id=GetCursorInfo()
         if kind=="item" then
             local ok,reason=F:AddCustomItem(id)
-            message:SetText(reason or "")
+            showDropMessage(reason)
             if ok then ClearCursor() end
             dropTarget:EnableMouse(false)
         end
     end
     dropTarget:SetScript("OnReceiveDrag",drop);dropTarget:SetScript("OnMouseDown",drop)
-    dropTarget:SetScript("OnUpdate",function()
+    dropTarget:SetScript("OnUpdate",function(_,elapsed)
+        if messageTime then
+            messageTime=messageTime-elapsed
+            if messageTime<=0 then showDropMessage() end
+        end
         dropTarget:EnableMouse(panel.selectedTab==2 and not InCombatLockdown() and GetCursorInfo()=="item")
     end)
     local tableTop=90
@@ -306,11 +354,11 @@ function F:CreateItemsPage(panel,page)
         end
         row.priority:SetScript("OnClick",function()
             local entry=F.db.items[row.itemIndex]
-            if not InCombatLockdown() and F.db.bypassEnabled and entry and not entry.combat then entry.prioritySelected=row.priority:GetChecked(); F:Refresh() end
+            if not InCombatLockdown() and F.db.bypassEnabled and entry and not entry.combat and not row.manualOnly then entry.prioritySelected=row.priority:GetChecked(); F:Refresh() end
         end)
         row.priority:SetScript("OnEnter",function()
             GameTooltip:SetOwner(row.priority,"ANCHOR_RIGHT"); GameTooltip:SetText("Bypass queue")
-            GameTooltip:AddLine(F:PriorityHelp(),.8,.8,.8,true); GameTooltip:Show()
+            GameTooltip:AddLine(row.manualOnly and "Apply permanent fishing line manually." or F:PriorityHelp(),.8,.8,.8,true); GameTooltip:Show()
         end)
         row.priority:SetScript("OnLeave",function() GameTooltip:Hide() end)
         row.combat:SetScript("OnClick",function()
@@ -347,7 +395,7 @@ function F:CreateItemsPage(panel,page)
         row.buff:SetScript("OnLeave",function() GameTooltip:Hide() end)
         row.queue:SetScript("OnEnter",function()
             GameTooltip:SetOwner(row.queue,"ANCHOR_RIGHT"); GameTooltip:SetText("Standard queue")
-            GameTooltip:AddLine(F:QueueHelp(),.8,.8,.8,true); GameTooltip:Show()
+            GameTooltip:AddLine(row.manualOnly and "Apply permanent fishing line manually." or F:QueueHelp(),.8,.8,.8,true); GameTooltip:Show()
         end)
         row.queue:SetScript("OnLeave",function() GameTooltip:Hide() end)
         row.enabled:SetScript("OnClick",function()
@@ -355,7 +403,7 @@ function F:CreateItemsPage(panel,page)
         end)
         row.queue:SetScript("OnClick",function()
             local entry=F.db.items[row.itemIndex]
-            if not InCombatLockdown() and entry and not entry.combat then entry.queue=row.queue:GetChecked(); F:Refresh() end
+            if not InCombatLockdown() and entry and not entry.combat and not row.manualOnly then entry.queue=row.queue:GetChecked(); F:Refresh() end
         end)
         row.up=F:CreateReorderArrow(row,998,-1,function() F:MoveCustomItem(row.itemIndex,-1) end)
         row.down=F:CreateReorderArrow(row,1024,1,function() F:MoveCustomItem(row.itemIndex,1) end)
@@ -383,9 +431,10 @@ function F:CreateItemsPage(panel,page)
         self.itemSearching=query~=""
         local visible={}
         for index,entry in ipairs(F.db.items) do
-            local data=F:CustomItemData(entry.id)
+            local category=F:ItemCategory(entry)
+            local data=F:CustomItemData(entry.id,"player",category)
             if query=="" or data.name:lower():find(query,1,true) or tostring(entry.id):find(query,1,true) then
-                visible[#visible+1]={entry=entry,index=index,data=data}
+                visible[#visible+1]={entry=entry,index=index,data=data,category=category}
             end
         end
         self.visibleBagItems=#visible
@@ -400,10 +449,11 @@ function F:CreateItemsPage(panel,page)
             if entry then
                 row.number:SetText(match.index)
                 local data=match.data
-                local queuesEnabled=not entry.combat and not InCombatLockdown()
+                row.manualOnly=match.category.fishing=="line"
+                local queuesEnabled=not row.manualOnly and not entry.combat and not InCombatLockdown()
                 local queueAlpha=queuesEnabled and 1 or .35
-                row.selfOnly=F:ItemCategory(entry).selfOnly
-                row.enabled:SetChecked(entry.enabled); row.queue:SetChecked(not entry.combat and entry.queue)
+                row.selfOnly=match.category.selfOnly
+                row.enabled:SetChecked(entry.enabled); row.queue:SetChecked(not row.manualOnly and not entry.combat and entry.queue)
                 row.self:SetChecked(entry.self~=false)
 
                 for _,scope in ipairs({"party","raid","target","focus"}) do
@@ -414,7 +464,7 @@ function F:CreateItemsPage(panel,page)
                 end
                 row.queue:SetEnabled(queuesEnabled)
                 row.queue:SetAlpha(queueAlpha); row.priority:SetAlpha(queueAlpha)
-                row.priority:SetChecked(not entry.combat and entry.prioritySelected==true); row.priority:SetEnabled(queuesEnabled)
+                row.priority:SetChecked(not row.manualOnly and not entry.combat and entry.prioritySelected==true); row.priority:SetEnabled(queuesEnabled)
                 row.priority:SetShown(F.db.bypassEnabled)
                 row.buffVisible:SetChecked(entry.buffVisible==true);row.buffVisible:SetEnabled(not InCombatLockdown())
                 row.combat:SetShown(F.db.combatClicks); row.combat:SetChecked(entry.combat==true); row.combat:SetEnabled(not InCombatLockdown())
@@ -429,6 +479,6 @@ function F:CreateItemsPage(panel,page)
     end
     panel.itemRows=rows
     self:CreateItemBuffEditor(panel)
-    panel.syncers[#panel.syncers+1]=function() panel:UpdateItemRows(); message:SetText("") end
+    panel.syncers[#panel.syncers+1]=function() panel:UpdateItemRows(); showDropMessage() end
     panel:UpdateItemRows()
 end

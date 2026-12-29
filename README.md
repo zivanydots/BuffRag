@@ -23,6 +23,7 @@ Enable the buffs you want, choose which frames show each icon, and drag rows or 
 Under **Global Settings → General → Grouped Self buff icons**, choose **Self frame only**, **My group frame only** or **Both frames**. If your party or raid has no visible frame for you, the icons stay on Self. Combat Mode actions, frame clicks and keybindings keep their existing assignments.
 
 - **Queue** runs through selected entries in order. Left-click the queue icon beside a unit frame to cast the next eligible buff or use the next item. For buffs that can only target you, checking Queue also checks **Self**. Clear Queue to turn the manual Self icon on or off independently.
+- **Find Herbs**, **Find Minerals** and **Find Fish** appear in Buff Mode once learned. Check **Self** for a manual icon or **Queue** to include a tracker in your buff order. If no gathering tracker is active, the queue uses the first one you selected. You can switch manually without the queue switching you back.
 - **Reapply early** can return an active buff to Buff Mode before it expires. Choose Off or 1–5 minutes for each eligible spell. The icon can then be clicked or used by its queue.
 - **Bypass Q** is off by default. Enable it under **Global Settings → Buff Mode** to show the extra column in Buff Mode and Bag Items. Right-click the queue icon to run only Bypass Q entries in list order, skipping the standard queue.
 - **Collapse queued icons** is on by default under **Global Settings → Buff Mode**. When icons exceed the frame's limit, Bag Items combine into one bag icon first. If more space is needed and queue collapse is on, a numbered queue icon replaces the last visible slot and runs the normal queue. Middle-clicking a friendly frame still runs its queue. Other manual icons stay visible. In **Configure Frame Icons → Buff Mode**, **Use additional row before collapse** is on by default, allowing up to twice **Icons per row**. Turn it off to collapse after one row.
@@ -49,6 +50,8 @@ Drag a usable item from your bags onto **Bag Items**. Choose where its icon appe
 Newly added weapon oils, poisons, sharpening stones, weightstones and usable Warlock stones default to **Main-hand weapon**. Change the selected hand in item options if needed. Existing item choices are preserved.
 
 If you try to buff your fishing pole, Buff Rag gives you a private raid warning and a chat reminder. Both share a five-second cooldown. You can still apply the buff if WoW allows it.
+
+Adding a fishing lure to **Bag Items** selects **Fishing pole** and leaves **Queue** off. With automatic detection, the lure appears on Self when you have a pole equipped and no active lure. Permanent fishing line stays manual.
 
 With Combat Mode enabled, tick **Enable in Combat Mode** for items you want to use there and choose their frames. Move the **Bag Items** row on the relevant Combat Mode frame tab to position those icons. A bandage can remain available on friendly frames in both modes; you can also add an Iron Grenade for PvP. Combat items stay out of the buff queues, even when their Buff Mode icons are enabled.
 

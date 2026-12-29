@@ -2,10 +2,10 @@ local _,F=...
 local scopes={'self','party','raid','target','focus'}
 local queueAction='CLICK BuffRagActivateButton:LeftButton'
 
-function F:ItemKeyScopeAvailable(entry,scope)
+function F:ItemKeyScopeAvailable(entry,scope,category)
     if not entry or not entry.enabled or not entry[scope]
         or not ((entry.buffVisible and self.db.itemsEnabled) or (entry.combat and self.db.combatClicks)) then return false end
-    local category=self:ItemCategory(entry)
+    category=category or self:ItemCategory(entry)
     if category.selfOnly then return scope=='self' end
     if category.useOn=='enemy' then return scope=='target' or scope=='focus' end
     return true
@@ -78,14 +78,14 @@ function F:CollectItemKeyOverrides()
     return confirmed,bindings
 end
 
-function F:ItemKeyMacro(entry,scope)
+function F:ItemKeyMacro(entry,scope,category)
     local combat=entry.combat and self.db.combatClicks
     local buff=entry.buffVisible and self.db.itemsEnabled
     local mode=buff and (combat and '' or 'nocombat,') or 'combat,'
-    local use=self:ItemCategory(entry).useOn
-    if use=='mainhand' or use=='offhand' then
+    local use=(category or self:ItemCategory(entry)).useOn
+    if use=='mainhand' or use=='offhand' or use=='fishingpole' then
         local condition='['..mode..'@player,help,nodead]'
-        return '/use '..condition..' item:'..entry.id..'\n/use '..condition..' '..(use=='mainhand' and 16 or 17)
+        return '/use '..condition..' item:'..entry.id..'\n/use '..condition..' '..(use=='offhand' and 17 or 16)
     end
     local target
     if scope=='self' then target='@player,help'
@@ -108,9 +108,11 @@ function F:SyncItemKeybinds()
     end
     local active={}
     for _,entry in ipairs(self.db.items or {}) do
+        local category=entry.keybinds and next(entry.keybinds) and self:ItemCategory(entry)
+        local hidden=category and category.fishing and self:CustomItemData(entry.id,'player',category).hidden
         for _,scope in ipairs(scopes) do
             local binding=entry.keybinds and entry.keybinds[scope]
-            if binding and self:ItemKeyScopeAvailable(entry,scope)
+            if binding and not hidden and self:ItemKeyScopeAvailable(entry,scope,category)
                 and not self:IsCombatKeyReserved(binding.key,true) then
                 local key=binding.key
                 local action=GetBindingAction and GetBindingAction(key) or nil
@@ -119,8 +121,8 @@ function F:SyncItemKeybinds()
                     and not (self.combatKeyActionNames and self.combatKeyActionNames[override])
                     and not (self.itemKeyActionNames and self.itemKeyActionNames[override])
                 if not external and (not action or action=='' or binding.keybindOverride==action) then
-                    active[#active+1]={key=key,macro=self:ItemKeyMacro(entry,scope),
-                        mainHandItem=entry.useOn=='mainhand' and entry.id or nil,
+                    active[#active+1]={key=key,macro=self:ItemKeyMacro(entry,scope,category),
+                        mainHandItem=category.useOn=='mainhand' and entry.id or nil,
                         combat=entry.combat and self.db.combatClicks,buff=entry.buffVisible and self.db.itemsEnabled}
                 end
             end

@@ -79,7 +79,9 @@ function F:CreateBuffList(panel,page)
     local rows={}
     local search=F:CreateListSearch(page,function() panel:UpdateBuffRows();content.scroll:SetVerticalScroll(0) end)
     panel.buffSearch=search
+    local gatheringHelp="The queue uses the first selected gathering tracker when none is active. Click another tracker's icon to switch."
     local function move(source,to)
+        to=rows[to] and rows[to].priorityIndex
         local from
         for index,key in ipairs(F.db.priority) do if key==source then from=index end end
         if from and to and from~=to then
@@ -149,6 +151,7 @@ function F:CreateBuffList(panel,page)
             else
                 GameTooltip:SetText("Standard queue")
                 GameTooltip:AddLine(F:QueueHelp(),.8,.8,.8,true)
+                if F.spells[row.key].profession then GameTooltip:AddLine(gatheringHelp,.8,.8,.8,true) end
                 if F.spells[row.key].queueRequiresSelf then
                     GameTooltip:AddLine("Queue checks Self automatically. Turn off Queue to change Self.",1,.82,0,true)
                 end
@@ -191,8 +194,8 @@ function F:CreateBuffList(panel,page)
             row.keep:SetPoint("LEFT",lastCheckboxX,0)
             row.keep:SetScript("OnClick",function() F:SetKeepInBag(row.key,row.keep:GetChecked()) end)
         end
-        row.up=F:CreateReorderArrow(row,reorderX,-1,function() F:MoveBuff(index,-1) end)
-        row.down=F:CreateReorderArrow(row,reorderX+26,1,function() F:MoveBuff(index,1) end)
+        row.up=F:CreateReorderArrow(row,reorderX,-1,function() F:MoveBuff(row.priorityIndex,-1) end)
+        row.down=F:CreateReorderArrow(row,reorderX+26,1,function() F:MoveBuff(row.priorityIndex,1) end)
         F:EnableRowReorder(row,content,rows,38,function() return row.key end,move,function() return row.available and not panel.buffSearching end)
         F:SetRowDetailTooltip(row,function(area)
             local entry=F.spells[row.key]
@@ -206,6 +209,7 @@ function F:CreateBuffList(panel,page)
                 id=id or entry.ids[1]
                 if id and GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(id)
                 else GameTooltip:SetText(entry.label) end
+                if entry.profession then GameTooltip:AddLine(gatheringHelp,1,.82,0,true) end
             end
             GameTooltip:Show()
         end)
@@ -223,24 +227,31 @@ function F:CreateBuffList(panel,page)
         bypassHeading:SetShown(F.db.bypassEnabled)
         local query=search.query or ""
         self.buffSearching=query~=""
-        local visible={}
+        local visible,position={},0
         for index,key in ipairs(F.db.priority) do
             local entry=F.spells[key]
             local _,id=F:LearnedSpell(entry.ids)
-            local spellID=id or entry.ids[1]
-            local info=self.buffSearching and spellID and C_Spell.GetSpellInfo(spellID)
-            if query=="" or entry.label:lower():find(query,1,true) or (info and info.name:lower():find(query,1,true)) then
-                visible[#visible+1]={key=key,index=index,id=id}
+
+
+            if not entry.profession or F:BuffAvailable(entry) then
+                position=position+1
+                local label=entry.profession and (entry.label.." ("..entry.profession..")") or entry.label
+                local spellID=id or entry.ids[1]
+                local info=self.buffSearching and spellID and C_Spell.GetSpellInfo(spellID)
+                if query=="" or label:lower():find(query,1,true) or (info and info.name:lower():find(query,1,true)) then
+                    visible[#visible+1]={key=key,index=index,id=id,position=position,label=label}
+                end
             end
         end
         for index=#rows+1,#visible do createRow(index) end
         for index,row in ipairs(rows) do
             local match=visible[index]
             local key=match and match.key
+            row.priorityIndex=match and match.index
             row:SetShown(key~=nil)
             if key then
                 row.key=key
-                row.number:SetText(match.index)
+                row.number:SetText(match.position)
                 local entry=F.spells[key]
                 local id=match.id
                 local available=F:BuffAvailable(entry)
@@ -254,7 +265,7 @@ function F:CreateBuffList(panel,page)
                     if row.early.GenerateMenu then row.early:GenerateMenu() end
                 end
                 row.available=available
-                row.label:SetText(entry.label)
+                row.label:SetText(match.label)
                 F:ResizeRowNameTooltip(row.label)
                 if entry.kind=="items" then
                     F:CenterItemPlaceholder(row,nameX,row.queue)
@@ -294,9 +305,9 @@ function F:CreateBuffList(panel,page)
                 row.priority:SetEnabled(editable and not entry.manual)
                 local movable=editable and not self.buffSearching
                 row.up:SetEnabled(movable and index>1)
-                row.down:SetEnabled(movable and index<#F.db.priority)
+                row.down:SetEnabled(movable and index<#visible)
                 row.up:SetAlpha(movable and index>1 and 1 or .4)
-                row.down:SetAlpha(movable and index<#F.db.priority and 1 or .4)
+                row.down:SetAlpha(movable and index<#visible and 1 or .4)
             end
         end
         F:SizeOptionsContent(content,math.max(1,#visible*38))

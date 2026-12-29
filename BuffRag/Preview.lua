@@ -1133,10 +1133,11 @@ function F:RefreshTestUI(excludedNameplate)
                     if entry.kind=="items"then
                         local itemProfile=(scope=="target" or scope=="focus") and scope.."Friendly" or scope
                         for index,item in ipairs(F.db.items)do
-                            if item.enabled and item.buffVisible and item[scope]
-                                and F:ItemTargetAllowed(F:ItemCategory(item),unit,itemProfile) then
-                                buffIcon(key,item.id,index,nil,nil,nil,item.queue
-                                    or (F.db.bypassEnabled and item.prioritySelected))
+                            local category=item.enabled and item.buffVisible and item[scope] and F:ItemCategory(item)
+                            if category and F:ItemTargetAllowed(category,unit,itemProfile)
+                                and not (category.fishing and F:CustomItemData(item.id,unit,category).hidden) then
+                                buffIcon(key,item.id,index,nil,nil,nil,category.fishing~='line' and
+                                    (item.queue or (F.db.bypassEnabled and item.prioritySelected)))
                             end
                         end
                     elseif F:BuffAvailable(entry)then

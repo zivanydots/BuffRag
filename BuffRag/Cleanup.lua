@@ -39,11 +39,10 @@ local function selfUseOnly(itemID,id,metadata,subclass)
     return not (read(C_Item.ItemHasRange,itemID) or read(C_Item.IsHarmfulItem,itemID)
         or (id and (read(C_Spell.SpellHasRange,id) or read(C_Spell.IsSpellHarmful,id))))
 end
-function F:ItemCategory(entry)
-    local metadata={}
+function F:ItemUseSpellID(itemID)
     local effect,id
     if C_Item.GetItemSpell then
-        local ok,a,b=pcall(C_Item.GetItemSpell,entry.id)
+        local ok,a,b=pcall(C_Item.GetItemSpell,itemID)
         if ok then effect,id=a,b end
         if not(public(id)and type(id)=='number')then
             id=nil
@@ -53,14 +52,19 @@ function F:ItemCategory(entry)
                 if parsed and public(value)and type(value)=='number'then id=value end
             end
         end
-        if id then metadata=self:ActionMetadata(id)end
     end
+    return id
+end
+function F:ItemCategory(entry)
+    local id=self:ItemUseSpellID(entry.id)
+    local metadata=id and self:ActionMetadata(id) or {}
     local subclass=not metadata.heal and consumableSubclass(entry.id)
     if subclass and subclass==Enum.ItemConsumableSubclass.Bandage then
         metadata={heal=true}
     end
-    local use=entry.useOn
-    local weapon=use=='mainhand' or use=='offhand'
+    local fishing=self:FishingItemKind(entry.id,id)
+    local use=fishing and 'fishingpole' or entry.useOn
+    local weapon=use=='mainhand' or use=='offhand' or use=='fishingpole'
     local fixedSelf=not weapon and selfUseOnly(entry.id,id,metadata,subclass)
     if fixedSelf then use='self'
     elseif not use or use=='auto'then
@@ -79,6 +83,7 @@ function F:ItemCategory(entry)
     local types=entry.cleanseTypes
     if not entry.cleanseOverride and(not types or not next(types))then types=metadata.cleanse end
     return {useOn=use,fixedSelf=fixedSelf,selfOnly=weapon or use=='self',
+        fixedPole=fishing~=nil,fishing=fishing or (use=='fishingpole' and 'lure' or nil),
         role=role,cleanse=role=='cleansing'and types or nil,purge=metadata.purge}
 end
 function F:ItemTargetAllowed(category,unit,scope)
@@ -90,8 +95,8 @@ function F:ItemTargetAllowed(category,unit,scope)
 end
 function F:ItemAction(entry,unit,scope,category)
     local use=(category or self:ItemCategory(entry)).useOn
-    if use=='mainhand' or use=='offhand' then
-        return {type='macro',macrotext='/use item:'..entry.id..'\n/use '..(use=='mainhand' and 16 or 17),
+    if use=='mainhand' or use=='offhand' or use=='fishingpole' then
+        return {type='macro',macrotext='/use item:'..entry.id..'\n/use '..(use=='offhand' and 17 or 16),
             mainHandItem=use=='mainhand' and entry.id or nil}
     end
     local qualifier=(scope=='target'or scope=='focus')and 'harm'or 'help'

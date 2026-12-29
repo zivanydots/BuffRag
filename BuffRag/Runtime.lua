@@ -62,7 +62,15 @@ function F:NormalizeItems(items)
         item.buffVisible = old.buffVisible == nil and not item.combat or old.buffVisible == true
         item.queue = not item.combat and item.queue
         item.prioritySelected = not item.combat and old.prioritySelected == true
-        item.useOn=({auto=true,self=true,friendly=true,enemy=true,either=true,mainhand=true,offhand=true})[old.useOn]and old.useOn or 'auto'
+        item.useOn=({auto=true,self=true,friendly=true,enemy=true,either=true,mainhand=true,offhand=true,fishingpole=true})[old.useOn]and old.useOn or 'auto'
+        local fishing=self:FishingItemKind(item.id) or self:FishingItemKind(item.id,self:ItemUseSpellID(item.id))
+        if fishing then item.useOn='fishingpole' end
+        if item.useOn=='fishingpole' then
+            if fishing=='line' then item.buffMode='auto' end
+            local optIn=old.useOn=='fishingpole' and fishing~='line' and not item.combat
+            item.queue=optIn and old.queue==true
+            item.prioritySelected=optIn and old.prioritySelected==true
+        end
         item.cleanupRole=({auto='auto',none='none',healing='none',cleansing='cleansing'})[old.cleanupRole] or 'auto'
         item.cleanseTypes={}
         for _,kind in ipairs({'Magic','Curse','Disease','Poison','Bleed','Enrage'})do item.cleanseTypes[kind]=type(old.cleanseTypes)=='table'and old.cleanseTypes[kind]==true or nil end
@@ -345,8 +353,14 @@ function F:MoveBuff(index,direction)
     if InCombatLockdown() or (direction~=-1 and direction~=1) then return end
     local order=self.db.priority
     if not self:BuffAvailable(self.spells[order[index]]) then return end
-    if order[index] and order[index+direction] then
-        order[index],order[index+direction]=order[index+direction],order[index]
+    local target=index+direction
+    while order[target] do
+        local entry=self.spells[order[target]]
+        if not entry.profession or self:BuffAvailable(entry) then break end
+        target=target+direction
+    end
+    if order[index] and order[target] then
+        order[index],order[target]=order[target],order[index]
         self.db.selfPriority=self:CopySettings(order)
         self:Refresh()
     end
@@ -367,9 +381,10 @@ function F:EntryEnabled(key,unit,context)
     return entry and not entry.passive and not entry.buffStockOnly and targets and targets[scope] and (not entry.selfOnly or scope=="self")
 end
 function F:BuildSpellCache(perf)
-    if not self.spellCacheDirty and self.spellCache then return end
+    if not self.spellCacheDirty and self.spellCache and self.gatheringKnown then return end
     if self.perfRecording then self:NotePerfCacheRebuild("spellbook",perf,not self.spellCache) end
     self.spellCache, self.spellCacheIDs, self.spellCacheDirty = {}, {}, false
+    self:IndexGatheringSpells()
     local book=C_SpellBook
     if not (book and book.GetNumSpellBookSkillLines and book.GetSpellBookSkillLineInfo and book.GetSpellBookItemInfo) then return end
     local bank=Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
@@ -404,6 +419,15 @@ function F:LearnedSpell(ids,exact)
             local known=(self.spellCacheIDs and self.spellCacheIDs[id]) or (IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and IsSpellKnown(id))
             if not known and C_SpellBook and C_SpellBook.IsSpellKnown then known=C_SpellBook.IsSpellKnown(id,Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0) end
             if known then return info.name,id end
+        end
+    end
+
+    if self.gatheringByID[ids[1]] then
+        for _,id in ipairs(ids) do
+            if self.gatheringKnown[id] then
+                local info=C_Spell.GetSpellInfo(id)
+                if info then return info.name,id end
+            end
         end
     end
 end
@@ -573,7 +597,13 @@ function F:BuffCandidate(entry,unit,prepare,chosenRank)
     local result={key=entry.key,name=name,spellID=id,unit=unit,ready=ready,queue=not entry.manual}
     result.manualRecipient=entry.singleRecipient==true
     if kind=="tracking" then
-        if not prepare and self:Tracking(name) then return end
+        if not prepare then
+            local active,otherGathering=self:Tracking(name,entry)
+            if active then return end
+
+
+            if otherGathering then result.queue=false;result.manualOnly=true end
+        end
     elseif kind=="totem" then
         local have=GetTotemInfo(entry.slot)
         if not prepare and (not public(have) or have) then return end
@@ -647,13 +677,14 @@ function F:BuildCandidates(unit,context)
                         local profile=(scope=='target'or scope=='focus')and scope..'Friendly'or scope
                         local category=item.enabled and item.buffVisible and item[scope] and self:ItemCategory(item)
                         if category and self:ItemTargetAllowed(category,unit,profile)then
-                            local data=self:CustomItemData(item.id,unit)
-                            if not data.buffActive then
+                            local data=self:CustomItemData(item.id,unit,category)
+                            if not data.buffActive and not data.hidden then
                                 local action=self:ItemAction(item,unit,profile,category)
                                 if not data.usable then action={type=""} end
+                                local canQueue=category.fishing~='line'
                                 result[#result+1]={key="items",name=data.name,itemID=item.id,customItem=item.id,itemIndex=itemIndex,
-                                    score=index+itemIndex/(itemIndex+1),unit=unit,action=action,ready=data.ready,itemMissing=data.count==0,queue=item.queue,
-                                    prioritySelected=self.db.bypassEnabled and item.prioritySelected==true}
+                                    score=index+itemIndex/(itemIndex+1),unit=unit,action=action,ready=data.ready,itemMissing=data.count==0,queue=canQueue and item.queue,
+                                    prioritySelected=canQueue and self.db.bypassEnabled and item.prioritySelected==true}
                             end
                         end
                     end
@@ -666,7 +697,7 @@ function F:BuildCandidates(unit,context)
                     end
                     candidate.queue=candidate.queue and self.db.standardQueue[key]~=false
                     candidate.score=index
-                    candidate.prioritySelected=self.db.bypassEnabled and self.db.priorityBuffs[key]==true and not entry.manual
+                    candidate.prioritySelected=self.db.bypassEnabled and self.db.priorityBuffs[key]==true and not entry.manual and not candidate.manualOnly
                     result[#result+1]=candidate
                 end
             end
@@ -1401,9 +1432,9 @@ function F:Refresh(triggers)
     end
     self:UpdateGroupedSelfIcons()
     self.helpfulAuraCache=nil
-    self:ScheduleEarlyBuffRefresh(self.earlyBuffNextAt)
     self.buffSpellUsability,self.refreshSpellUsability=self.refreshSpellUsability,nil
     self:UpdateRange(true); self:UpdateActivation(); self:SyncCombatKeybinds(keybinds); self:SyncItemKeybinds()
+    self:ScheduleEarlyBuffRefresh(self.earlyBuffNextAt)
     if self.testUI then self:RefreshTestUI() end
     self:RefreshDR()
     if self.options then

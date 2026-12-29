@@ -11,12 +11,46 @@ function F:GCDSeconds()
     local ok,haste=pcall(function()return UnitSpellHaste and UnitSpellHaste("player")or 0 end)
     return ok and public(haste)and type(haste)=="number"and math.max(1,1.5/(1+haste/100))or 1.5
 end
+
+
+
+local function fitCountdown(clock,elapsed)
+    clock.fitDelay=(clock.fitDelay or 0)-elapsed
+    if clock.fitDelay>0 then return end
+    clock.fitDelay=.2
+    local label=clock:GetCountdownFontString()
+    if not label or not label.GetUnboundedStringWidth or not label.GetTextScale or not label.SetTextScale then return end
+    local width=clock:GetWidth()
+    local measured=label:GetUnboundedStringWidth()
+    if not public(width) or not public(measured) or width<=2 or measured<=0 then return end
+    local scale=label:GetTextScale()
+    if scale<=0 then return end
+
+
+    local normal=clock.normalTextScale or scale
+    local naturalWidth=measured/scale*normal
+    local target=naturalWidth>width and normal*(width-2)/naturalWidth or normal
+    if math.abs(scale-target)>.001 then label:SetTextScale(target) end
+    clock.normalTextScale=target<normal and normal or nil
+end
+local function resetCountdown(clock)
+    clock.fitDelay=nil
+    if clock.normalTextScale then
+        local label=clock:GetCountdownFontString()
+        if label then label:SetTextScale(clock.normalTextScale) end
+        clock.normalTextScale=nil
+    end
+end
 function F:CreateCombatCooldown(button)
     local cooldown=CreateFrame("Cooldown",nil,button.visual,"CooldownFrameTemplate")
     cooldown:SetAllPoints(button.visual);cooldown:EnableMouse(false)
     if cooldown.SetDrawEdge then cooldown:SetDrawEdge(true)end
     if cooldown.SetDrawBling then cooldown:SetDrawBling(false)end
     if cooldown.SetHideCountdownNumbers then cooldown:SetHideCountdownNumbers(false)end
+    if cooldown.GetCountdownFontString and not (button.isModifierPreview or button.isModifierCastHold or button.ownerHold) then
+        cooldown:HookScript("OnUpdate",fitCountdown)
+        cooldown:HookScript("OnHide",resetCountdown)
+    end
 
 
     if button.portraitModifier and cooldown.SetCountdownFont then

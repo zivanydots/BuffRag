@@ -1,6 +1,6 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.65"
+F.version = "0.2.66"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
@@ -561,13 +561,46 @@ end
 function F:Print(message)
     DEFAULT_CHAT_FRAME:AddMessage("|cffffd200Buff Rag:|r " .. message)
 end
-function F:Tracking(name)
-    if not C_Minimap or not C_Minimap.GetNumTrackingTypes then return true end
-    for index = 1, C_Minimap.GetNumTrackingTypes() do
-        local info = C_Minimap.GetTrackingInfo(index)
-        if info and info.name == name then return info.active end
+
+
+function F:IndexGatheringSpells()
+    local names,known={},{}
+    for id,key in pairs(self.gatheringByID) do
+        local spell=C_Spell.GetSpellInfo(id)
+        if spell and spell.name then names[spell.name]=key end
+    end
+    if C_Minimap and C_Minimap.GetNumTrackingTypes and C_Minimap.GetTrackingInfo then
+        for index=1,C_Minimap.GetNumTrackingTypes() do
+            local info=C_Minimap.GetTrackingInfo(index)
+            local key=info and (self.gatheringByID[info.spellID] or names[info.name])
+            if key and self.spells[key] then
+                known[self.gatheringByID[info.spellID] and info.spellID or self.spells[key].ids[1]]=true
+            end
+        end
+    end
+
+    local previous=self.gatheringKnown
+    self.gatheringKnown,self.gatheringByName=known,names
+    for id in pairs(self.gatheringByID) do
+        if not previous or previous[id]~=known[id] then return true end
     end
     return false
+end
+function F:Tracking(name,entry)
+    if not (C_Minimap and C_Minimap.GetNumTrackingTypes and C_Minimap.GetTrackingInfo) then return true end
+    local gatheringActive=false
+    for index = 1, C_Minimap.GetNumTrackingTypes() do
+        local info = C_Minimap.GetTrackingInfo(index)
+        if info and info.active then
+            if info.name==name then return true end
+            if entry and entry.profession then
+                local key=self.gatheringByID[info.spellID] or (self.gatheringByName and self.gatheringByName[info.name])
+                if key==entry.key then return true end
+                if key then gatheringActive=true end
+            end
+        end
+    end
+    return false,gatheringActive
 end
 function F:TargetMacro(unit, spellID, itemID)
     if not unit or not (unit == "player" or unit == "target" or unit == "focus" or unit:match("^party%d+$") or unit:match("^raid%d+$")) then return end
@@ -1822,11 +1855,21 @@ events:SetScript("OnEvent", function(_, event, name, success, spellID)
         F.duelActive=nil
     end
     if event=="UNIT_PET" and (not public(name) or name~="player") then return end
+    local gatheringChanged=false
+    if event=="SKILL_LINES_CHANGED" or event=="MINIMAP_UPDATE_TRACKING" or (event=="PLAYER_REGEN_ENABLED" and F.gatheringPending) then
+        if InCombatLockdown() then
+            F.gatheringPending=true
+            return
+        end
+        F.gatheringPending=nil
+        gatheringChanged=F:IndexGatheringSpells()
+        if event=="SKILL_LINES_CHANGED" and not gatheringChanged then return end
+    end
     local perf=F.perfRecording and F:BeginPerfTransition(event)
     local cooldownEvent=event=="SPELL_UPDATE_COOLDOWN"or event=="SPELL_UPDATE_CHARGES"or event=="BAG_UPDATE_COOLDOWN"or event=="PET_BAR_UPDATE_COOLDOWN"or event=="UNIT_PET"or event=="PLAYER_REGEN_DISABLED"or event=="PLAYER_REGEN_ENABLED"
     if cooldownEvent then F.cooldownGeneration=(F.cooldownGeneration or 0)+1 end
     if event=="UNIT_SPELLCAST_SUCCEEDED" then F:RecordSingleRecipientCast(name,spellID) end
-    if event=="SPELLS_CHANGED" or event=="PLAYER_TALENT_UPDATE" then
+    if event=="SPELLS_CHANGED" or event=="PLAYER_TALENT_UPDATE" or gatheringChanged then
         F.spellCacheDirty=true;F.combatBookDirty=true
         if F.perfRecording then
             F:NotePerfCacheInvalidation("spellbook",event)
@@ -1853,7 +1896,7 @@ events:SetScript("OnEvent", function(_, event, name, success, spellID)
         F.db = BuffRagDB
         for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "UNIT_AURA",
             "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "UNIT_HEALTH", "UNIT_FLAGS", "UNIT_CONNECTION", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST",
-            "SPELLS_CHANGED", "PLAYER_TALENT_UPDATE", "BAG_UPDATE_DELAYED", "SPELL_UPDATE_COOLDOWN", "SPELL_UPDATE_USABLE",
+            "SPELLS_CHANGED", "PLAYER_TALENT_UPDATE", "SKILL_LINES_CHANGED", "BAG_UPDATE_DELAYED", "SPELL_UPDATE_COOLDOWN", "SPELL_UPDATE_USABLE", "PLAYER_EQUIPMENT_CHANGED",
             "CHAT_MSG_SYSTEM", "DUEL_INBOUNDS", "DUEL_FINISHED",
             "MINIMAP_UPDATE_TRACKING", "PLAYER_ROLES_ASSIGNED", "GET_ITEM_INFO_RECEIVED", "UNIT_INVENTORY_CHANGED", "WEAPON_ENCHANT_CHANGED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_PET", "PET_BAR_UPDATE", "PET_BAR_UPDATE_COOLDOWN", "UNIT_SPELLCAST_SUCCEEDED", "SPELL_UPDATE_CHARGES", "BAG_UPDATE_COOLDOWN", "UPDATE_BINDINGS" }) do pcall(events.RegisterEvent,events,e) end
         C_Timer.NewTicker(0.2, function() F:UpdateRange() end)
