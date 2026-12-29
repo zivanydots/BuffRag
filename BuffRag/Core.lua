@@ -1,6 +1,6 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.66"
+F.version = "0.2.67"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
@@ -563,25 +563,25 @@ function F:Print(message)
 end
 
 
-function F:IndexGatheringSpells()
+function F:IndexMinimapTrackers()
     local names,known={},{}
-    for id,key in pairs(self.gatheringByID) do
+    for id,key in pairs(self.trackerByID) do
         local spell=C_Spell.GetSpellInfo(id)
         if spell and spell.name then names[spell.name]=key end
     end
     if C_Minimap and C_Minimap.GetNumTrackingTypes and C_Minimap.GetTrackingInfo then
         for index=1,C_Minimap.GetNumTrackingTypes() do
             local info=C_Minimap.GetTrackingInfo(index)
-            local key=info and (self.gatheringByID[info.spellID] or names[info.name])
+            local key=info and (self.trackerByID[info.spellID] or names[info.name])
             if key and self.spells[key] then
-                known[self.gatheringByID[info.spellID] and info.spellID or self.spells[key].ids[1]]=true
+                known[self.trackerByID[info.spellID] and info.spellID or self.spells[key].ids[1]]=true
             end
         end
     end
 
-    local previous=self.gatheringKnown
-    self.gatheringKnown,self.gatheringByName=known,names
-    for id in pairs(self.gatheringByID) do
+    local previous=self.minimapKnown
+    self.minimapKnown,self.trackerByName=known,names
+    for id in pairs(self.trackerByID) do
         if not previous or previous[id]~=known[id] then return true end
     end
     return false
@@ -593,10 +593,11 @@ function F:Tracking(name,entry)
         local info = C_Minimap.GetTrackingInfo(index)
         if info and info.active then
             if info.name==name then return true end
-            if entry and entry.profession then
-                local key=self.gatheringByID[info.spellID] or (self.gatheringByName and self.gatheringByName[info.name])
+            if entry and entry.trackerSource then
+                local key=self.trackerByID[info.spellID] or (self.trackerByName and self.trackerByName[info.name])
                 if key==entry.key then return true end
-                if key then gatheringActive=true end
+                local other=self.spells[key]
+                if entry.profession and other and other.profession then gatheringActive=true end
             end
         end
     end
@@ -1855,21 +1856,21 @@ events:SetScript("OnEvent", function(_, event, name, success, spellID)
         F.duelActive=nil
     end
     if event=="UNIT_PET" and (not public(name) or name~="player") then return end
-    local gatheringChanged=false
-    if event=="SKILL_LINES_CHANGED" or event=="MINIMAP_UPDATE_TRACKING" or (event=="PLAYER_REGEN_ENABLED" and F.gatheringPending) then
+    local trackersChanged=false
+    if event=="SKILL_LINES_CHANGED" or event=="MINIMAP_UPDATE_TRACKING" or (event=="PLAYER_REGEN_ENABLED" and F.trackersPending) then
         if InCombatLockdown() then
-            F.gatheringPending=true
+            F.trackersPending=true
             return
         end
-        F.gatheringPending=nil
-        gatheringChanged=F:IndexGatheringSpells()
-        if event=="SKILL_LINES_CHANGED" and not gatheringChanged then return end
+        F.trackersPending=nil
+        trackersChanged=F:IndexMinimapTrackers()
+        if event=="SKILL_LINES_CHANGED" and not trackersChanged then return end
     end
     local perf=F.perfRecording and F:BeginPerfTransition(event)
     local cooldownEvent=event=="SPELL_UPDATE_COOLDOWN"or event=="SPELL_UPDATE_CHARGES"or event=="BAG_UPDATE_COOLDOWN"or event=="PET_BAR_UPDATE_COOLDOWN"or event=="UNIT_PET"or event=="PLAYER_REGEN_DISABLED"or event=="PLAYER_REGEN_ENABLED"
     if cooldownEvent then F.cooldownGeneration=(F.cooldownGeneration or 0)+1 end
     if event=="UNIT_SPELLCAST_SUCCEEDED" then F:RecordSingleRecipientCast(name,spellID) end
-    if event=="SPELLS_CHANGED" or event=="PLAYER_TALENT_UPDATE" or gatheringChanged then
+    if event=="SPELLS_CHANGED" or event=="PLAYER_TALENT_UPDATE" or trackersChanged then
         F.spellCacheDirty=true;F.combatBookDirty=true
         if F.perfRecording then
             F:NotePerfCacheInvalidation("spellbook",event)

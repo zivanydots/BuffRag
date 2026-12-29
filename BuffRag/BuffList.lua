@@ -233,9 +233,9 @@ function F:CreateBuffList(panel,page)
             local _,id=F:LearnedSpell(entry.ids)
 
 
-            if not entry.profession or F:BuffAvailable(entry) then
+            if not entry.trackerSource or F:BuffAvailable(entry) then
                 position=position+1
-                local label=entry.profession and (entry.label.." ("..entry.profession..")") or entry.label
+                local label=entry.trackerSource and (entry.label.." ("..entry.trackerSource..")") or entry.label
                 local spellID=id or entry.ids[1]
                 local info=self.buffSearching and spellID and C_Spell.GetSpellInfo(spellID)
                 if query=="" or label:lower():find(query,1,true) or (info and info.name:lower():find(query,1,true)) then

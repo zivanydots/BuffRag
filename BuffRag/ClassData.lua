@@ -135,18 +135,21 @@ F.classCatalogues = {
 }
 
 
-local gathering={
+
+local sharedTrackers={
     S("findHerbs","Find Herbs",{2383,8387},{profession="Herbalism"}),
     S("findMinerals","Find Minerals",{2580,8388},{profession="Mining"}),
     S("findFish","Find Fish",{43308},{profession="Fishing"}),
+    S("findTreasure","Find Treasure",{2481},{racial="Dwarf"}),
 }
-F.gatheringByID={}
-for _,entry in ipairs(gathering) do
+F.trackerByID={}
+for _,entry in ipairs(sharedTrackers) do
     entry.kind,entry.selfOnly,entry.combatTarget="tracking",true,"self"
-    for _,id in ipairs(entry.ids) do F.gatheringByID[id]=entry.key end
+    entry.trackerSource=entry.profession or (entry.racial.." racial")
+    for _,id in ipairs(entry.ids) do F.trackerByID[id]=entry.key end
 end
 for _, entries in pairs(F.classCatalogues) do
-    for _,entry in ipairs(gathering) do entries[#entries+1]=entry end
+    for _,entry in ipairs(sharedTrackers) do entries[#entries+1]=entry end
     entries[#entries+1] = S("items", "Bag Items", {}, {kind="items",default=true})
 end
 

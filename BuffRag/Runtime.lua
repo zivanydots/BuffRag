@@ -356,7 +356,7 @@ function F:MoveBuff(index,direction)
     local target=index+direction
     while order[target] do
         local entry=self.spells[order[target]]
-        if not entry.profession or self:BuffAvailable(entry) then break end
+        if not entry.trackerSource or self:BuffAvailable(entry) then break end
         target=target+direction
     end
     if order[index] and order[target] then
@@ -381,10 +381,10 @@ function F:EntryEnabled(key,unit,context)
     return entry and not entry.passive and not entry.buffStockOnly and targets and targets[scope] and (not entry.selfOnly or scope=="self")
 end
 function F:BuildSpellCache(perf)
-    if not self.spellCacheDirty and self.spellCache and self.gatheringKnown then return end
+    if not self.spellCacheDirty and self.spellCache and self.minimapKnown then return end
     if self.perfRecording then self:NotePerfCacheRebuild("spellbook",perf,not self.spellCache) end
     self.spellCache, self.spellCacheIDs, self.spellCacheDirty = {}, {}, false
-    self:IndexGatheringSpells()
+    self:IndexMinimapTrackers()
     local book=C_SpellBook
     if not (book and book.GetNumSpellBookSkillLines and book.GetSpellBookSkillLineInfo and book.GetSpellBookItemInfo) then return end
     local bank=Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
@@ -422,9 +422,9 @@ function F:LearnedSpell(ids,exact)
         end
     end
 
-    if self.gatheringByID[ids[1]] then
+    if self.trackerByID[ids[1]] then
         for _,id in ipairs(ids) do
-            if self.gatheringKnown[id] then
+            if self.minimapKnown[id] then
                 local info=C_Spell.GetSpellInfo(id)
                 if info then return info.name,id end
             end

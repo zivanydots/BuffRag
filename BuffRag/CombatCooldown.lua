@@ -13,33 +13,29 @@ function F:GCDSeconds()
 end
 
 
+local compactFormatter
+local function makeCompactFormatter()
+    local formatter=C_StringUtil.CreateNumericRuleFormatter()
+    local up=Enum.NumericRuleFormatRounding.Up
+    formatter:SetBreakpoints({
 
-local function fitCountdown(clock,elapsed)
-    clock.fitDelay=(clock.fitDelay or 0)-elapsed
-    if clock.fitDelay>0 then return end
-    clock.fitDelay=.2
-    local label=clock:GetCountdownFontString()
-    if not label or not label.GetUnboundedStringWidth or not label.GetTextScale or not label.SetTextScale then return end
-    local width=clock:GetWidth()
-    local measured=label:GetUnboundedStringWidth()
-    if not public(width) or not public(measured) or width<=2 or measured<=0 then return end
-    local scale=label:GetTextScale()
-    if scale<=0 then return end
-
-
-    local normal=clock.normalTextScale or scale
-    local naturalWidth=measured/scale*normal
-    local target=naturalWidth>width and normal*(width-2)/naturalWidth or normal
-    if math.abs(scale-target)>.001 then label:SetTextScale(target) end
-    clock.normalTextScale=target<normal and normal or nil
+        {threshold=0,step=1,rounding=up,max=99,format="%d"},
+        {threshold=100,step=60,rounding=up,format="%dm",components={{div=60}}},
+        {threshold=3600,step=3600,rounding=up,format="%dh",components={{div=3600}}},
+        {threshold=86400,step=86400,rounding=up,format="%dd",components={{div=86400}}},
+    })
+    return formatter
 end
-local function resetCountdown(clock)
-    clock.fitDelay=nil
-    if clock.normalTextScale then
-        local label=clock:GetCountdownFontString()
-        if label then label:SetTextScale(clock.normalTextScale) end
-        clock.normalTextScale=nil
+local function setCompactCountdown(clock)
+    if clock.SetCountdownFormatter and C_StringUtil and C_StringUtil.CreateNumericRuleFormatter then
+        if compactFormatter==nil then
+            local ok,formatter=pcall(makeCompactFormatter)
+            compactFormatter=ok and formatter or false
+        end
+        if compactFormatter and pcall(clock.SetCountdownFormatter,clock,compactFormatter) then return end
     end
+
+    if clock.SetCountdownAbbrevThreshold then clock:SetCountdownAbbrevThreshold(60) end
 end
 function F:CreateCombatCooldown(button)
     local cooldown=CreateFrame("Cooldown",nil,button.visual,"CooldownFrameTemplate")
@@ -47,9 +43,8 @@ function F:CreateCombatCooldown(button)
     if cooldown.SetDrawEdge then cooldown:SetDrawEdge(true)end
     if cooldown.SetDrawBling then cooldown:SetDrawBling(false)end
     if cooldown.SetHideCountdownNumbers then cooldown:SetHideCountdownNumbers(false)end
-    if cooldown.GetCountdownFontString and not (button.isModifierPreview or button.isModifierCastHold or button.ownerHold) then
-        cooldown:HookScript("OnUpdate",fitCountdown)
-        cooldown:HookScript("OnHide",resetCountdown)
+    if not (button.isModifierPreview or button.isModifierCastHold or button.ownerHold) then
+        setCompactCountdown(cooldown)
     end
 
 
