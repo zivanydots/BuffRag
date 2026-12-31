@@ -13,6 +13,7 @@ F.defaults.keepCreated = {}
 F.defaults.poisonHands = {}
 F.defaults.knownPoisons = {}
 F.defaults.bypassEnabled = false
+F.defaults.autoDownrank = true
 F.defaults.priorityBuffs = {}
 F.defaults.standardQueue = {}
 F.defaults.buffEnabled = {}
@@ -411,6 +412,7 @@ function F:BuildSpellCache(perf)
     if not self.spellCacheDirty and self.spellCache and self.minimapKnown then return end
     if self.perfRecording then self:NotePerfCacheRebuild("spellbook",perf,not self.spellCache) end
     self.spellCache, self.spellCacheIDs, self.spellCacheDirty = {}, {}, false
+    self.buffRankCache={}
     self:IndexMinimapTrackers()
     local book=C_SpellBook
     if not (book and book.GetNumSpellBookSkillLines and book.GetSpellBookSkillLineInfo and book.GetSpellBookItemInfo) then return end
@@ -436,6 +438,11 @@ function F:BuildSpellCache(perf)
         end
     end
 end
+local function knowsSpellID(self,id)
+    if self.spellCacheIDs[id] or (IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and IsSpellKnown(id)) then return true end
+    return C_SpellBook and C_SpellBook.IsSpellKnown
+        and C_SpellBook.IsSpellKnown(id,Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0)
+end
 function F:LearnedSpell(ids,exact)
     self:BuildSpellCache()
     for _,id in ipairs(ids) do
@@ -443,9 +450,7 @@ function F:LearnedSpell(ids,exact)
         if info then
             local cached=not exact and self.spellCache[info.name]
             if cached then return info.name,cached.id end
-            local known=(self.spellCacheIDs and self.spellCacheIDs[id]) or (IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and IsSpellKnown(id))
-            if not known and C_SpellBook and C_SpellBook.IsSpellKnown then known=C_SpellBook.IsSpellKnown(id,Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0) end
-            if known then return info.name,id end
+            if knowsSpellID(self,id) then return info.name,id end
         end
     end
 
@@ -457,6 +462,48 @@ function F:LearnedSpell(ids,exact)
             end
         end
     end
+end
+
+
+local function buffRanks(self,entry)
+    self:BuildSpellCache()
+    local ranks=self.buffRankCache[entry]
+    if ranks then return ranks end
+    ranks={}
+    for index,id in ipairs(entry.ids) do
+        local info=C_Spell.GetSpellInfo(id)
+        if info and knowsSpellID(self,id) then
+            local level
+            if C_Spell.GetSpellLevelLearned then
+                local ok,value=pcall(C_Spell.GetSpellLevelLearned,id)
+                if ok and public(value) and type(value)=="number" and value>0 then level=value end
+            end
+            local sub=C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(id) or ""
+            ranks[#ranks+1]={id=id,name=info.name,level=level or self.buffTrainingLevels[id],
+                number=sub:match("%d+") or (#entry.ids-index+1),useID=sub==""}
+        end
+    end
+    self.buffRankCache[entry]=ranks
+    return ranks
+end
+local function buffSpellForUnit(self,entry,unit,prepare)
+    if prepare or entry.selfOnly or entry.kind or entry.combatOnly or self.db.autoDownrank==false
+        or not UnitLevel or self:IsSelf(unit) then return self:LearnedSpell(entry.ids) end
+    if UnitIsPlayer then
+        local player=UnitIsPlayer(unit)
+        if not public(player) or not player then return self:LearnedSpell(entry.ids) end
+    end
+    local level=UnitLevel(unit)
+    if not public(level) or type(level)~="number" or level<=0 then return self:LearnedSpell(entry.ids) end
+
+
+    for index,rank in ipairs(buffRanks(self,entry)) do
+        if not rank.level then return self:LearnedSpell(entry.ids) end
+        if rank.level<=level+10 then
+            return rank.name,rank.id,index>1 and rank.number or nil,rank.useID
+        end
+    end
+
 end
 function F:Spell(key)
     local entry=self.spells[key]
@@ -607,9 +654,9 @@ end
 function F:BuffCandidate(entry,unit,prepare,chosenRank)
     if entry.kind=="poison" then return self:PoisonCandidate(entry,unit,prepare) end
     if entry.created then return self:CreatedItemCandidate(entry,false,prepare) end
-    local name,id
+    local name,id,rankBadge,useID
     if chosenRank then id=chosenRank;local info=C_Spell.GetSpellInfo(id);name=info and info.name
-    else name,id=self:LearnedSpell(entry.ids) end
+    else name,id,rankBadge,useID=buffSpellForUnit(self,entry,unit,prepare) end
     if not id or entry.passive or (C_Spell.IsSpellPassive and C_Spell.IsSpellPassive(id)) then return end
     local kind=entry.kind
     if kind=="petSacrifice" and not prepare then
@@ -622,7 +669,7 @@ function F:BuffCandidate(entry,unit,prepare,chosenRank)
     if not prepare then ready,onCooldown=self:SpellReady(id) end
     if onCooldown and (entry.cooldownLimited or entry.singleRecipient or entry.hideOnCooldown) then return end
     if not prepare and entry.singleRecipient and self:SingleRecipientActive(entry) then return end
-    local result={key=entry.key,name=name,spellID=id,unit=unit,ready=ready,queue=not entry.manual}
+    local result={key=entry.key,name=name,spellID=id,rankBadge=rankBadge,unit=unit,ready=ready,queue=not entry.manual}
     result.manualRecipient=entry.singleRecipient==true
     if kind=="tracking" then
         if not prepare then
@@ -671,7 +718,9 @@ function F:BuffCandidate(entry,unit,prepare,chosenRank)
     elseif result.itemID then
         result.action=self:IsSelf(result.unit) and {type="item",item="item:"..result.itemID}
             or {type="macro",macrotext=self:TargetMacro(result.unit,nil,result.itemID)}
-    elseif self:IsSelf(result.unit) then result.action={type="spell",spell=id}
+
+
+    elseif self:IsSelf(result.unit) or (rankBadge and useID) then result.action={type="spell",spell=id}
     else result.action={type="macro",macrotext=self:TargetMacro(result.unit,id)} end
     if kind=="weapon" or result.weaponItem then result.action.weaponBuff=true end
     return result
@@ -1195,6 +1244,9 @@ function F:Refresh(triggers)
         local queueButton=overlay.queueButton
         local queueArtwork=nextQueueCandidate or nextBypassCandidate
         queueButton.nextQueueName=queueArtwork and queueArtwork.name or nil
+        if queueButton.nextQueueName and queueArtwork.rankBadge and not queueArtwork.combatOnly then
+            queueButton.nextQueueName=queueButton.nextQueueName.." (Rank "..queueArtwork.rankBadge..")"
+        end
         queueButton.buffUnit=queueArtwork and queueArtwork.unit or nil
         queueButton.buffSpellID=queueArtwork and queueArtwork.spellID or nil
         queueButton.rangeItem=queueArtwork and not self:IsSelf(queueArtwork.unit) and queueArtwork.itemID or nil

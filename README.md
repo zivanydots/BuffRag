@@ -20,6 +20,8 @@ If Buff Rag warns about FelBot, disable FelBot in WoW's AddOns list and reload.
 
 Enable the buffs you want, choose which frames show each icon, and drag rows or use the arrows to set the order. A buff supplied by another player also clears its missing-buff icon. Unlearned abilities are greyed out.
 
+**Automatic buff downranking** is on by default under **Global Settings → Buff Mode**. On Party, Raid, Target and Focus frames, the icon and queue use the highest rank you know that the other player can receive. A badge such as **R2** means Buff Rag selected a lower rank. If no rank fits, Buff Rag skips that buff. Group spells use the level of the player whose frame you click. When the game hides a player's level, Buff Rag keeps the usual highest learned rank. Your own buffs and Combat Mode assignments stay unchanged.
+
 Under **Global Settings → General → Grouped Self buff icons**, choose **Self frame only**, **My group frame only** or **Both frames**. If your party or raid has no visible frame for you, the icons stay on Self. Combat Mode actions, frame clicks and keybindings keep their existing assignments.
 
 - **Queue** runs through selected entries in order. Left-click the queue icon beside a unit frame to cast the next eligible buff or use the next item. For buffs that can only target you, checking Queue also checks **Self**. Clear Queue to turn the manual Self icon on or off independently.

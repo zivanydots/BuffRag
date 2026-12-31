@@ -99,7 +99,9 @@ function F:CreateGlobalSettings(panel)
     check(buffs,"BuffRagCollapseBuffQueue","collapseBuffQueue","Collapse queued icons",
         "Bag Items combine automatically when icons exceed the frame's visible limit. With this option on, any remaining queued icons then collapse into a numbered queue icon. Set the limit in Configure Frame Icons. Other manual icons stay visible.",-100)
     check(buffs,"BuffRagQueueGlow","queueGlow","Highlight next queued buff",
-        "Show a gold glow around the next ready spell or item in the standard queue.",-160)
+        "Show a gold glow around the next ready spell or item in the standard queue.",-160,nil,0,190)
+    check(buffs,"BuffRagAutoDownrank","autoDownrank","Automatic buff downranking",
+        "Use the highest rank each ally can receive. Skip the buff if no rank fits.",-160,nil,235,190)
     self:CreateBindingControls(panel,buffs,-225)
 
     local function combatEnabled() return F.db.combatClicks end

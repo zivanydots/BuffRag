@@ -1,6 +1,6 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.68"
+F.version = "0.2.69"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
@@ -755,6 +755,9 @@ function F:EnsureIndicators(frame,indicators,needed)
             if not button.buffName then return end
             GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
             GameTooltip:SetText(button.buffName, 1, 1, 1)
+            if not button.combatOnly and button.rankBadge then
+                GameTooltip:AddLine("Rank "..button.rankBadge.." selected for this player's level.",1,.82,0)
+            end
             if button.combatOnly then GameTooltip:AddLine(button.outOfCombat and "Out-of-combat action" or "Combat action",1,.82,0)end
             if button.cleanupOnly then GameTooltip:AddLine('Post-combat: dispel or resurrection available.',1,.82,0,true)end
             if button.pet then GameTooltip:AddLine("Cast by your summoned pet.",1,.82,0)end
@@ -1895,7 +1898,7 @@ events:SetScript("OnEvent", function(_, event, name, success, spellID)
         if BuffRagDB.selfSize == nil then BuffRagDB.selfSize = BuffRagDB.size end
         if BuffRagDB.selfOffset == nil then BuffRagDB.selfOffset = BuffRagDB.offset end
         F.db = BuffRagDB
-        for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "UNIT_AURA",
+        for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "UNIT_AURA", "UNIT_LEVEL",
             "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "UNIT_HEALTH", "UNIT_FLAGS", "UNIT_CONNECTION", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST",
             "SPELLS_CHANGED", "PLAYER_TALENT_UPDATE", "SKILL_LINES_CHANGED", "BAG_UPDATE_DELAYED", "SPELL_UPDATE_COOLDOWN", "SPELL_UPDATE_USABLE", "PLAYER_EQUIPMENT_CHANGED",
             "CHAT_MSG_SYSTEM", "DUEL_INBOUNDS", "DUEL_FINISHED",

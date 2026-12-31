@@ -30,11 +30,33 @@ addGem("manaCitrine","Mana Citrine",10053,8007)
 addGem("manaJade","Mana Jade",3552,5513)
 addGem("manaAgate","Mana Agate",759,5514)
 
+
+
+F.buffTrainingLevels = {
+
+    [132]=26, [2970]=38, [11743]=50, [5697]=16,
+
+    [1243]=1, [1244]=12, [1245]=24, [2791]=36, [10937]=48, [10938]=60,
+    [21562]=48, [21564]=60, [14752]=30, [14818]=40, [14819]=50, [27841]=60,
+    [27681]=60, [976]=30, [10957]=42, [10958]=56, [27683]=56,
+
+    [1459]=1, [1460]=14, [1461]=28, [10156]=42, [10157]=56, [23028]=56,
+
+    [1126]=1, [5232]=10, [6756]=20, [5234]=30, [8907]=40, [9884]=50, [9885]=60,
+    [21849]=50, [21850]=60, [467]=6, [782]=14, [1075]=24, [8914]=34, [9756]=44, [9910]=54,
+
+    [19740]=4, [19834]=12, [19835]=22, [19836]=32, [19837]=42, [19838]=52, [25291]=60,
+    [19742]=14, [19850]=24, [19852]=34, [19853]=44, [19854]=54, [25290]=60, [20217]=20,
+    [25782]=52, [25916]=60, [25894]=54, [25918]=60, [25898]=60,
+
+    [131]=22, [546]=28,
+}
+
 F.classCatalogues = {
  WARLOCK = {
     S("armor", "Demon Armor / Demon Skin", {11735,11734,11733,1086,706,696,687}, {selfOnly=true, default=true}),
     S("sense", "Sense Demons", {5500}, {selfOnly=true,kind="tracking"}),
-    S("detect", "Detect Invisibility", {11743,11742,132}),
+    S("detect", "Detect Invisibility", {11743,2970,132}),
     S("breath", "Unending Breath", {5697}),
     S("soulLink", "Soul Link", {19028}, {selfOnly=true,auraIDs={25228}}),
     S("demonicSacrifice", "Demonic Sacrifice", {18788}, {selfOnly=true,kind="petSacrifice",auraIDs={18789,18790,18791,18792},combatAlwaysVisible=true}),
@@ -76,11 +98,11 @@ F.classCatalogues = {
     S("thorns", "Thorns", {9910,9756,8914,1075,782,467}),
  },
  PALADIN = {
-    S("might", "Blessing of Might", {25291,19838,19837,19836,19835,19740}, {exclusive="blessing",auraIDs={25782,25916}}),
+    S("might", "Blessing of Might", {25291,19838,19837,19836,19835,19834,19740}, {exclusive="blessing",auraIDs={25782,25916}}),
     S("wisdom", "Blessing of Wisdom", {25290,19854,19853,19852,19850,19742}, {exclusive="blessing",auraIDs={25894,25918}}),
     S("kings", "Blessing of Kings", {20217}, {exclusive="blessing",auraIDs={25898}}),
     S("oathLight", "Oath of Light", {1328548}, {singleRecipient=true,duration=3600}),
-    S("greaterMight", "Greater Blessing of Might", {25916,25782}, {exclusive="blessing",auraIDs={25291,19838,19837,19836,19835,19740}}),
+    S("greaterMight", "Greater Blessing of Might", {25916,25782}, {exclusive="blessing",auraIDs={25291,19838,19837,19836,19835,19834,19740}}),
     S("greaterWisdom", "Greater Blessing of Wisdom", {25918,25894}, {exclusive="blessing",auraIDs={25290,19854,19853,19852,19850,19742}}),
     S("greaterKings", "Greater Blessing of Kings", {25898}, {exclusive="blessing",auraIDs={20217}}),
     S("devotion", "Devotion Aura", {10293,10292,10291,1032,643,10290,465}, {selfOnly=true,exclusive="aura"}),
