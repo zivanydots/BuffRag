@@ -16,6 +16,20 @@ local function S(key, label, ids, options)
     entry.key, entry.label, entry.ids = key, label, ids
     return entry
 end
+
+
+local manaGem=S("manaGem","Mana Gem",{},{kind="created",selfOnly=true,created={},stockRows={}})
+local function addGem(key,label,spell,item)
+    manaGem.ids[#manaGem.ids+1]=spell
+    manaGem.created[spell]={item}
+    manaGem.stockRows[spell]=S(key,label,{spell},{kind="created",selfOnly=true,buffStockOnly=true,
+        keepKey=key,created={[spell]=manaGem.created[spell]}})
+end
+addGem("manaRuby","Mana Ruby",10054,8008)
+addGem("manaCitrine","Mana Citrine",10053,8007)
+addGem("manaJade","Mana Jade",3552,5513)
+addGem("manaAgate","Mana Agate",759,5514)
+
 F.classCatalogues = {
  WARLOCK = {
     S("armor", "Demon Armor / Demon Skin", {11735,11734,11733,1086,706,696,687}, {selfOnly=true, default=true}),
@@ -54,7 +68,7 @@ F.classCatalogues = {
     S("amplifyMagic", "Amplify Magic", {10170,10169,8455,1008}, {combatOnly=true,combatTarget="friendly"}),
     S("conjureWater", "Conjure Water", {10140,10139,10138,6127,5506,5505,5504}, {selfOnly=true,kind="created",stockOnly=true,created={[10140]={8079},[10139]={8078},[10138]={8077},[6127]={3772},[5506]={2136},[5505]={2288},[5504]={5350}}}),
     S("conjureFood", "Conjure Food", {28612,10145,10144,6129,990,597,587}, {selfOnly=true,kind="created",stockOnly=true,created={[28612]={22895},[10145]={8076},[10144]={8075},[6129]={1487},[990]={1114},[597]={1113},[587]={5349}}}),
-    S("manaGem", "Mana Gem", {10054,10053,3552,759}, {selfOnly=true,buffStockOnly=true,kind="created",keepKey="manaGem",created={[10054]={8008},[10053]={8007},[3552]={5513},[759]={5514}}}),
+    manaGem,
  },
  DRUID = {
     S("mark", "Mark of the Wild", {9885,9884,8907,5234,6756,5232,1126}, {default=true,exclusive="mark",auraIDs={21849,21850}}),
@@ -160,7 +174,9 @@ for class,entries in pairs(F.classCatalogues) do
     local buffs,combat={},{}
     for _,entry in ipairs(entries) do
         entry.combatOnly=entry.combatOnly or entry.hideOnCooldown or entry.cooldownLimited or entry.singleRecipient or entry.kind=="totem" or false
-        if entry.combatOnly then combat[#combat+1]=entry else buffs[#buffs+1]=entry end
+        if entry.stockRows then
+            for _,id in ipairs(entry.ids) do buffs[#buffs+1]=entry.stockRows[id] end
+        elseif entry.combatOnly then combat[#combat+1]=entry else buffs[#buffs+1]=entry end
     end
     F.classCatalogues[class],F.combatClassCatalogues[class]=buffs,combat
 end

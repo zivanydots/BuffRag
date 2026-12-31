@@ -187,7 +187,8 @@ function F:DiscoverCombatSpells(perf)
         end
         local group=groups[key]
         if not group then
-            group={key=key,name=family and family.label or name,spellName=name,source=family,ranks={},rankSet={},buff=family and self.spells[family.key]~=nil or false}
+            group={key=key,name=family and family.label or name,spellName=name,source=family,ranks={},rankSet={},
+                buff=family and (family.stockRows~=nil or self.spells[family.key]~=nil) or false}
             groups[key]=group
         end
         if self.class=='HUNTER'and not pet and hunterRules[id]=='self'then group.ownerCommand=true end
@@ -803,6 +804,14 @@ function F:CombatChosenRank(group,scope,requireAvailable)
     local function usable(rank)return rank.learned and(not requireAvailable or not group.pet or rank.available)end
     for _,rank in ipairs(group.ranks)do if usable(rank)and(not selected or rank.id==selected)then return rank.id end end
     for _,rank in ipairs(group.ranks)do if usable(rank)then return rank.id end end
+end
+function F:CombatStockEntry(group,scope,selectedRank)
+    local source=group and group.source
+    if not source or source.stockOnly then return end
+    if source.stockRows then
+        return source.stockRows[selectedRank or self:CombatChosenRank(group,scope)]
+    end
+    if source.stone or source.keepKey then return source end
 end
 function F:CombatSpellAction(group,unit,id,scope)
     local info=C_Spell.GetSpellInfo(id)

@@ -471,8 +471,13 @@ function F:CreateCombatPage(panel,page)
             if panel.combatKeyCapture and panel.combatKeyCapture.row==row then panel:CancelCombatKeyCapture() end
         end)
         row.keep=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
-        row.keep:SetScript("OnClick",function()local source=row.data and row.data.group and row.data.group.source;if source then F:SetKeepInBag(source.key,row.keep:GetChecked())end end)
-        row.keep:SetScript("OnEnter",function()GameTooltip:SetOwner(row.keep,"ANCHOR_RIGHT");GameTooltip:SetText("Maintain replacement stock outside combat. Shared with Buffs.");GameTooltip:Show()end)
+        row.keep:SetScript("OnClick",function()if row.keepEntry then F:SetKeepInBag(row.keepEntry.key,row.keep:GetChecked())end end)
+        row.keep:SetScript("OnEnter",function()
+            GameTooltip:SetOwner(row.keep,"ANCHOR_RIGHT")
+            if row.keepEntry then GameTooltip:SetText("Keep "..row.keepEntry.label.." in bag") end
+            GameTooltip:AddLine("Maintain replacement stock outside combat. Shared with Buff Mode.",.8,.8,.8,true)
+            GameTooltip:Show()
+        end)
         row.keep:SetScript("OnLeave",function()GameTooltip:Hide()end)
         row.enabled:SetScript("OnClick",function()if row.data and not InCombatLockdown()then F:SetCombatEnabled(row.data.key,row.data.scope,row.enabled:GetChecked())end end)
         local function arrow(direction,edge)
@@ -666,7 +671,8 @@ function F:CreateCombatPage(panel,page)
                 row.label:SetWidth(spellHeading:GetWidth())
                 F:ResizeRowNameTooltip(row.label)
                 if group and group.itemPlaceholder then F:CenterItemPlaceholder(row,nameX,showEdgeArrows and row.top or row.up) end
-                row.icon:SetTexture(group and(group.itemPlaceholder and F.itemsIcon or C_Spell.GetSpellTexture(F:CombatChosenRank(group,value.scope)or group.ranks[1].id))or "Interface\\Icons\\INV_Misc_QuestionMark")
+                local selectedRank=group and not group.itemPlaceholder and F:CombatChosenRank(group,value.scope)
+                row.icon:SetTexture(group and(group.itemPlaceholder and F.itemsIcon or C_Spell.GetSpellTexture(selectedRank or group.ranks[1].id))or "Interface\\Icons\\INV_Misc_QuestionMark")
                 row.icon:SetDesaturated(not(group and group.learned))
                 row:SetAlpha(group and group.learned and frame.enabled and 1 or .5)
                 row:EnableMouse(group~=nil)
@@ -694,8 +700,8 @@ function F:CreateCombatPage(panel,page)
                 row.keybind:SetEnabled(canBind==true);row.keybind:SetAlpha(canBind and 1 or .35)
                 syncKeybindLabel(row)
                 if row.rank.GenerateMenu then row.rank:GenerateMenu()end
-                local source=group and group.source
-                local keep=source and not source.stockOnly and(source.stone or source.keepKey)and source or nil
+                local keep=F:CombatStockEntry(group,value.scope,selectedRank)
+                row.keepEntry=keep
                 hasKeep=hasKeep or keep~=nil;row.keep:SetShown(keep~=nil);row.keep:SetEnabled(editable==true and keep~=nil);row.keep:SetChecked(keep and F:KeepsEntry(keep))
                 local movable=group~=nil and index>3 and canReorder
                 row.up:SetShown(movable);row.down:SetShown(movable)

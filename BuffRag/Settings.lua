@@ -85,9 +85,10 @@ function F:ResetDisplayedDefaults(global,settingsOnly)
         for _,row in ipairs(self:CombatDisplayRows(scope,true))do
             if row.group then
                 visible[row.key]=true;sorted[#sorted+1]=row.key
+                local stock=self:CombatStockEntry(row.group,scope)
+                if stock then keep(stock)end
                 row.config.bindings[scope]='icon'
                 row.config.frames[scope]={enabled=row.group.itemPlaceholder==true}
-                if row.group.source then keep(row.group.source)end
             end
         end
         table.sort(sorted,function(a,b)

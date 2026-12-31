@@ -87,6 +87,19 @@ function F:NormalizeItems(items)
     end
     return result
 end
+
+
+local function migrateGemStock(self,settings)
+    local family=self.abilityFamilies.manaGem
+    if not family or settings.keepCreated.manaGem==nil then return end
+    if settings.keepCreated.manaGem then
+        local _,id=self:LearnedSpell(family.ids,true)
+        if not id then return end
+        local key=family.stockRows[id].keepKey
+        if settings.keepCreated[key]==nil then settings.keepCreated[key]=true end
+    end
+    settings.keepCreated.manaGem=nil
+end
 function F:UpgradeSettings(settings)
     if type(settings)~="table" then settings={} end
     if settings.queueCollapseDefaultVersion~=1 then
@@ -236,6 +249,20 @@ function F:UpgradeSettings(settings)
     settings.bypassEnabled=settings.bypassEnabled==true
     if self.class=="MAGE" and type(settings.priority)=="table" then
         for index,key in ipairs(settings.priority) do if key=="frostArmor" then settings.priority[index]="iceArmor" end end
+        local family=self.abilityFamilies.manaGem
+        for index,key in ipairs(settings.priority) do
+            if key=="manaGem" then
+                table.remove(settings.priority,index)
+                for rank,id in ipairs(family.ids) do
+                    local stockKey=family.stockRows[id].key
+                    table.insert(settings.priority,index+rank-1,stockKey)
+                    settings.standardQueue[stockKey]=settings.standardQueue.manaGem~=false
+                    settings.priorityBuffs[stockKey]=settings.priorityBuffs.manaGem==true
+                end
+                break
+            end
+        end
+        migrateGemStock(self,settings)
     end
     settings.priority=self:NormalizeSelfPriority(settings.priority)
     settings.selfPriority=self:CopySettings(settings.priority)
@@ -556,6 +583,7 @@ function F:WeaponImbued(inventorySlot,earlyMinutes)
     return not public(enchanted) or (enchanted and active(timeLeft)) or false
 end
 function F:CreatedItemCandidate(entry,keepOnly,prepare,chosenRank)
+    keepOnly=keepOnly or entry.buffStockOnly
     local name,id
     if chosenRank then id=chosenRank;local info=C_Spell.GetSpellInfo(id);name=info and info.name
     else name,id=self:LearnedSpell(entry.ids,true) end
@@ -841,6 +869,7 @@ function F:Refresh(triggers)
     end
     if perf then self:MarkPerfRefresh(perf,"setup") end
     self:BuildSpellCache(perf)
+    if self.db.keepCreated.manaGem then migrateGemStock(self,self.db) end
     if perf then self:MarkPerfRefresh(perf,"spellbook") end
     self:DiscoverCombatSpells(perf)
     if perf then self:MarkPerfRefresh(perf,"combatBook") end

@@ -36,6 +36,8 @@ Frame clicks check the recipient's range when you click. The queues prefer ready
 
 A Paladin can show several blessings on raid frames, keep them out of both queues and click the blessing assigned to them. A Rogue can choose which hand to poison. A Warlock can queue creation and application of a weapon stone, or put Soulstone in Bypass Q for quick access. Tick **Keep in bag** for Soulstone so your clutch save starts with a stone in your bag.
 
+Mages can tick **Keep in bag** separately for **Mana Ruby**, **Mana Citrine**, **Mana Jade** and **Mana Agate**. Buff Mode offers to conjure each missing gem and never consumes one. Leave **Queue** checked to create them in list order, or clear it to conjure a gem manually from its icon.
+
 For **Soulstone in combat**, enable Combat Mode and check the desired frames on the Soulstone row in Buff Mode. If you enter combat with a usable stone, each eligible friendly frame without the buff gets one Soulstone button at the end of its row. The button stays in place through combat with the usual cast feedback and cooldown. Buff Rag checks readiness again after combat. You can leave Soulstone out of Bag Items.
 
 Warlocks who know **Demonic Sacrifice** can enable it on the Self frame in Buff Mode. Buff Rag offers it while a living demon is summoned and none of its sacrifice effects is active. It is optional because casting it consumes the demon. Existing Combat Mode assignments for Demonic Sacrifice are preserved.

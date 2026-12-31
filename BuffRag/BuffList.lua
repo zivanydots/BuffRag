@@ -205,7 +205,7 @@ function F:CreateBuffList(panel,page)
                 GameTooltip:SetText(entry.label)
                 GameTooltip:AddLine("Items appear at this position. Configure each item on Bag Items.",.8,.8,.8,true)
             else
-                local _,id=F:LearnedSpell(entry.ids)
+                local _,id=F:LearnedSpell(entry.ids,entry.created~=nil)
                 id=id or entry.ids[1]
                 if id and GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(id)
                 else GameTooltip:SetText(entry.label) end
@@ -230,7 +230,7 @@ function F:CreateBuffList(panel,page)
         local visible,position={},0
         for index,key in ipairs(F.db.priority) do
             local entry=F.spells[key]
-            local _,id=F:LearnedSpell(entry.ids)
+            local _,id=F:LearnedSpell(entry.ids,entry.created~=nil)
 
 
             if not entry.trackerSource or F:BuffAvailable(entry) then
