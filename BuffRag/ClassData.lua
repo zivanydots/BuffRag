@@ -59,7 +59,7 @@ F.classCatalogues = {
     S("detect", "Detect Invisibility", {11743,2970,132}),
     S("breath", "Unending Breath", {5697}),
     S("soulLink", "Soul Link", {19028}, {selfOnly=true,auraIDs={25228}}),
-    S("demonicSacrifice", "Demonic Sacrifice", {18788}, {selfOnly=true,kind="petSacrifice",auraIDs={18789,18790,18791,18792},combatAlwaysVisible=true}),
+    S("demonicSacrifice", "Demonic Sacrifice", {18788}, {selfOnly=true,kind="petSacrifice",auraIDs={18789,18790,18791,18792}}),
     S("shadowWard", "Shadow Ward", {28610,11740,11739,6229}, {selfOnly=true,hideOnCooldown=true}),
     S("soul", "Soulstone", {20757,20756,20755,20752,693}, {kind="soul",stone="soul",auraIDs={20707,20762,20763,20764,20765}}),
     S("fire", "Firestone", {17953,17952,17951,6366}, {selfOnly=true,kind="stoneWeapon",stone="fire",exclusive="weapon"}),

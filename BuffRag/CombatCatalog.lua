@@ -338,6 +338,9 @@ function F:DiscoverCombatSpells(perf)
             else group.allowed={self=false,party=true,raid=true,target=false,focus=false,targetFriendly=true,focusFriendly=true}end
         end
         table.sort(group.ranks,function(a,b)return a.score>b.score or (a.score==b.score and a.id>b.id)end)
+
+
+        group.hasRanks=#group.ranks>1
         if group.curePriority and group.allowed.self and group.learned and not group.deadTarget
             and not group.buff and (not group.pet or group.available) then
             selfCures[#selfCures+1]=group
@@ -377,8 +380,7 @@ end
 local scopes={"self","party","raid","target","focus","targetFriendly","focusFriendly"}
 local enemyScopes={target=true,focus=true}
 function F:CombatGroupVisible(group,scope)
-    return group and (not group.buff or (group.source and group.source.combatAlwaysVisible)
-        or (self.db.combatIncludeBuffs and not enemyScopes[scope]))
+    return group and (not group.buff or not enemyScopes[scope])
 end
 
 function F:CopyCombatProfile(source,destination)
@@ -623,7 +625,7 @@ function F:AddCombatRankRow(key,scope,rankID)
     extra.ranks={rank};extra.learned=rank.learned
     self.combatCatalogue[extraKey]=extra
     local frames={}
-    for _,name in ipairs(scopes) do frames[name]={enabled=name==scope,rankID=rankID} end
+    for _,name in ipairs(scopes) do frames[name]={enabled=false,rankID=rankID} end
     local bindings={}
     for _,name in ipairs(scopes) do bindings[name]="icon" end
     self.db.combatRows[extraKey]={frames=frames,bindings=bindings}
@@ -637,7 +639,7 @@ function F:AddCombatRankRow(key,scope,rankID)
             table.insert(order,position+1,extraKey)
         end
     end
-    self:Refresh()
+    self:SetCombatEnabled(extraKey,scope,true)
 end
 function F:RemoveCombatRankRow(key)
     if InCombatLockdown() then return end
@@ -652,9 +654,10 @@ function F:RemoveCombatRankRow(key)
 end
 function F:CombatDisplayRows(scope,filtered,enabledField)
     scope=self:CombatScope(scope)
-    local assigned,tail={},{}
+    local assigned,tail,disabled={},{},nil
     local slots={shift=1,ctrl=2,alt=3}
     local learnedOnly=filtered and self.options and self.options.combatLearnedOnly~=false
+    local dispelsOnly=filtered and self.options and self.options.combatDispelsOnly
     local query=filtered and self.options and self.options.combatSearch and self.options.combatSearch.query or ""
     for index,key in ipairs(self.db.combatOrders[scope]or {})do
         local group=self.combatCatalogue and self.combatCatalogue[key]
@@ -663,10 +666,18 @@ function F:CombatDisplayRows(scope,filtered,enabledField)
         local slot=slots[config and config.bindings and config.bindings[scope]]
         if self:CombatGroupVisible(group,scope)and group.allowed[scope]and frame
             and (not learnedOnly or group.learned)
+            and (slot or not dispelsOnly or (group.effects and (group.effects.cleanse or group.effects.purge)))
             and (slot or query=="" or group.name:lower():find(query,1,true) or (group.pet and ("pet"):find(query,1,true)))
             and (not enabledField or (frame.enabled and frame[enabledField] and group.learned))then
             local row={key=key,index=index,group=group,config=config,frame=frame,scope=scope}
-            if slot then row.modifier=config.bindings[scope];assigned[slot]=row else tail[#tail+1]=row end
+
+
+            if slot then row.modifier=config.bindings[scope];assigned[slot]=row
+            elseif frame.enabled then tail[#tail+1]=row
+            else
+                disabled=disabled or {}
+                disabled[#disabled+1]=row
+            end
         end
     end
     local rows={}
@@ -675,15 +686,15 @@ function F:CombatDisplayRows(scope,filtered,enabledField)
         rows[slot].position=slot
     end
     for _,row in ipairs(tail)do row.position=#rows+1;rows[#rows+1]=row end
-    if filtered and self.options and self.options.combatDispelsOnly then
-        local shown={}
-        for _,row in ipairs(rows)do
-            local effects=row.group and row.group.effects or {}
-            if row.modifier or effects.cleanse or effects.purge then shown[#shown+1]=row end
-        end
-        return shown
+    if disabled then
+        for _,row in ipairs(disabled) do row.position=#rows+1;rows[#rows+1]=row end
     end
     return rows
+end
+function F:LastEnabledCombatIndex(rows)
+    local last=3
+    while rows[last+1] and rows[last+1].frame.enabled do last=last+1 end
+    return last
 end
 function F:CombatRowsForScope(scope)
     local rows,last={},3
@@ -712,12 +723,31 @@ function F:SetCombatOutOfCombat(key,scope,enabled)
     frame.outOfCombat=enabled==true or nil
     self:Refresh()
 end
+local function moveEnabledButton(self,scope,key,toVisible,filtered)
+    local rows=self:CombatDisplayRows(scope,filtered)
+    local last=self:LastEnabledCombatIndex(rows)
+    local target=rows[math.max(4,math.min(last,toVisible or last))]
+    for index=4,last do
+        local source=rows[index]
+        if source.key==key and source~=target then
+            local order=self.db.combatOrders[scope]
+            table.insert(order,target.index,table.remove(order,source.index))
+            return true
+        end
+    end
+end
 function F:SetCombatEnabled(key,scope,enabled)
     if InCombatLockdown()then return end
     local group=self.combatCatalogue[key];local frame=self:CombatFrameSettings(key,scope)
     if not group or not group.learned or not group.allowed[scope]or not frame then return end
-    frame.enabled=enabled==true;self:Refresh()
-    if frame.enabled then self:WarnSelfCastAssignment(scope,self.db.combatRows[key].bindings[scope]) end
+    local binding=self.db.combatRows[key].bindings[scope]
+    local added=enabled==true and not frame.enabled and binding=="icon"
+    frame.enabled=enabled==true
+
+    if added then moveEnabledButton(self,scope,key) end
+    self:Refresh()
+    if added and self.options then self.options:RevealCombatRow(key,scope) end
+    if frame.enabled then self:WarnSelfCastAssignment(scope,binding) end
 end
 function F:SetCombatBinding(key,scope,value)
     if InCombatLockdown()then return end
@@ -803,14 +833,7 @@ end
 function F:ReorderCombatRow(key,toVisible,scope)
     if InCombatLockdown()then return end
     scope=self:CombatScope(scope)
-    local rows=self:CombatDisplayRows(scope,true)
-    local source
-    for _,row in ipairs(rows)do if row.key==key then source=row;break end end
-    if not source or source.modifier then return end
-    toVisible=math.max(4,math.min(#rows,toVisible))
-    local target=rows[toVisible];if not target or not target.index then return end
-    local order=self.db.combatOrders[scope]
-    table.insert(order,target.index,table.remove(order,source.index));self:Refresh()
+    if moveEnabledButton(self,scope,key,toVisible,true) then self:Refresh() end
 end
 function F:MoveCombatRow(index,direction,scope)
     local rows=self:CombatDisplayRows(scope,true)
@@ -819,10 +842,8 @@ end
 function F:MoveCombatToEdge(key,bottom,scope)
     if InCombatLockdown()then return end
     scope=self:CombatScope(scope)
-    local rows=self:CombatDisplayRows(scope,true)
-    self:ReorderCombatRow(key,bottom and #rows or 4,scope)
-    local content=self.options and self.options.combatContent
-    if content and self:CombatScope()==scope then content.scroll:SetVerticalScroll(bottom and math.max(0,content:GetHeight()-content.scroll:GetHeight())or 0)end
+    self:ReorderCombatRow(key,not bottom and 4 or nil,scope)
+    if self.options then self.options:RevealCombatRow(key,scope) end
 end
 function F:CombatChosenRank(group,scope,requireAvailable)
     local frame=self:CombatFrameSettings(group.key,scope)

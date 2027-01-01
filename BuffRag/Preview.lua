@@ -357,7 +357,7 @@ function F:NormalizeFrameIconOffsets(settings,kind)
 end
 
 
-function F:FrameIconSnap(frame,x,y,groupWidth,groupHeight)
+function F:FrameIconSnap(frame,x,y,groupWidth,groupHeight,previousGrow)
     local left,top=frame:GetLeft(),frame:GetTop()
     if not left or not top then return end
     local scale=frame:GetEffectiveScale()
@@ -378,8 +378,14 @@ function F:FrameIconSnap(frame,x,y,groupWidth,groupHeight)
     elseif outsideX/math.max(width,1)>=outsideY/math.max(height,1) then placement=dx<0 and "left" or "right"
     else placement=dy>0 and "top" or "bottom" end
     local align=dx<-.33 and "left" or dx>.33 and "right" or "center"
-    local grow=placement=="left" and "left" or placement=="right" and "right"
-        or x>cx and "left" or "right"
+
+
+
+    local flipDistance=math.max(19,(width-(groupWidth or 0))/2)
+    local grow
+    if placement=="left" or placement=="right" then grow=placement
+    elseif previousGrow and math.abs(x-cx)<=flipDistance then grow=previousGrow
+    else grow=x>cx and "left" or "right" end
     local wrapDirection=placement=="top" and "above" or placement=="bottom" and "below"
         or dy>.4 and "above" or dy<-.4 and "below" or "center"
     return placement,align,grow,wrapDirection,left,top,width,height
@@ -389,11 +395,11 @@ end
 
 function F:PlaceDraggedIconRow(row,frame,kind,mode,x,y,allowAutoSize)
     local rowScale=row:GetEffectiveScale()
-    local placement,align,grow,wrapDirection,left,top,width,height=self:FrameIconSnap(frame,x,y,
-        row:GetWidth()*rowScale,row:GetHeight()*rowScale)
-    if not placement then return false end
     local keys=self.frameIconLayouts[kind]
     local db=self.db
+    local placement,align,grow,wrapDirection,left,top,width,height=self:FrameIconSnap(frame,x,y,
+        row:GetWidth()*rowScale,row:GetHeight()*rowScale,db[keys[7]])
+    if not placement then return false end
     local oldPlacement=db[keys[1]]
     db[keys[1]],db[keys[2]],db[keys[7]]=placement,align,grow
     if keys[9] then db[keys[9]]=wrapDirection end

@@ -1,7 +1,7 @@
 local _, F = ...
 function F:CreateBuffList(panel,page)
-    self:AddPrimaryOptionsHeading(page,"Buff order and targets",0,0)
-    self:FlexName(self:AddOptionsText(page,"Choose which buffs appear on each frame and set their casting order.",0,-30,950))
+    self:AddPrimaryOptionsHeading(page,"Buffs",0,0)
+    self:FlexName(self:AddOptionsText(page,"Choose frames for each buff. Drag rows to set queue order.",0,-30,950))
     local content=self:CreateTableBody(page,90,8)
     panel.buffContent=content
     local hasKeep=false
@@ -140,27 +140,32 @@ function F:CreateBuffList(panel,page)
         row.queue=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
         row.queue:SetPoint("LEFT",queueX,0)
         row.queue:SetScript("OnClick",function()
-            if row.key=="items" then F:SetItemsEnabled(row.queue:GetChecked())
-            else F:SetBuffQueue(row.key,row.queue:GetChecked()) end
+            F:SetBuffQueue(row.key,row.queue:GetChecked())
         end)
         row.queue:SetScript("OnEnter",function()
             GameTooltip:SetOwner(row.queue,"ANCHOR_RIGHT")
-            if row.key=="items" then
-                GameTooltip:SetText("Enable Bag Items in Buff Mode")
-                GameTooltip:AddLine("Turn all Bag Items actions in Buff Mode on or off together. Combat Mode has its own Bag Items switch.",.8,.8,.8,true)
-            else
-                GameTooltip:SetText("Standard queue")
-                GameTooltip:AddLine(F:QueueHelp(),.8,.8,.8,true)
-                if F.spells[row.key].profession then GameTooltip:AddLine(gatheringHelp,.8,.8,.8,true) end
-                if F.spells[row.key].queueRequiresSelf then
-                    GameTooltip:AddLine("Queue checks Self automatically. Turn off Queue to change Self.",1,.82,0,true)
-                end
+            GameTooltip:SetText("Standard queue")
+            GameTooltip:AddLine(F:QueueHelp(),.8,.8,.8,true)
+            if F.spells[row.key].profession then GameTooltip:AddLine(gatheringHelp,.8,.8,.8,true) end
+            if F.spells[row.key].queueRequiresSelf then
+                GameTooltip:AddLine("Queue checks Self automatically. Turn off Queue to change Self.",1,.82,0,true)
             end
             GameTooltip:Show()
         end)
         row.queue:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        row.itemsEnabled=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
+        row.itemsEnabled:SetPoint("LEFT",reorderX-312,0)
+        row.itemsEnabled.text:SetText("Show in Buff Mode")
+        row.itemsEnabled:SetScript("OnClick",function() F:SetItemsEnabled(row.itemsEnabled:GetChecked()) end)
+        row.itemsEnabled:SetScript("OnEnter",function()
+            GameTooltip:SetOwner(row.itemsEnabled,"ANCHOR_RIGHT")
+            GameTooltip:SetText("Show in Buff Mode")
+            GameTooltip:AddLine("Show or hide all Bag Items outside combat, including queued items. Combat Mode is unchanged.",.8,.8,.8,true)
+            GameTooltip:Show()
+        end)
+        row.itemsEnabled:SetScript("OnLeave",function() GameTooltip:Hide() end)
         row.collapseItems=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
-        row.collapseItems:SetPoint("LEFT",queueX+columnStep,0)
+        row.collapseItems:SetPoint("LEFT",reorderX-124,0)
         row.collapseItems.text:SetText("One icon")
         row.collapseItems:SetScript("OnClick",function()
             F:SetCollapseBagItems(row.collapseItems:GetChecked())
@@ -168,7 +173,8 @@ function F:CreateBuffList(panel,page)
         row.collapseItems:SetScript("OnEnter",function()
             GameTooltip:SetOwner(row.collapseItems,"ANCHOR_RIGHT")
             GameTooltip:SetText("Collapse Bag Items")
-            GameTooltip:AddLine("Always show one bag icon for this frame's Bag Items. They also combine automatically when the icon limit is exceeded. Left-click uses the next queued item; right-click opens a list of enabled items to choose from.",.8,.8,.8,true)
+            GameTooltip:AddLine("Always group items under one bag icon. Left-click for the next queued item or right-click to choose an item.",.8,.8,.8,true)
+            GameTooltip:AddLine("When off, items still group if the frame runs out of space.",.8,.8,.8,true)
             GameTooltip:Show()
         end)
         row.collapseItems:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -203,7 +209,7 @@ function F:CreateBuffList(panel,page)
             GameTooltip:SetOwner(area,"ANCHOR_RIGHT")
             if entry.kind=="items" then
                 GameTooltip:SetText(entry.label)
-                GameTooltip:AddLine("Items appear at this position. Configure each item on Bag Items.",.8,.8,.8,true)
+                GameTooltip:AddLine("Drag to move the group. Set individual queues and frames on the Bag Items tab.",.8,.8,.8,true)
             else
                 local _,id=F:LearnedSpell(entry.ids,entry.created~=nil)
                 id=id or entry.ids[1]
@@ -215,7 +221,8 @@ function F:CreateBuffList(panel,page)
         end)
         F:FlexName(row.label,columnStep);F:FlexRow(row)
         F:FlexColumn(row.queue,columnStep)
-        F:FlexColumn(row.collapseItems,columnStep)
+        F:FlexColumn(row.itemsEnabled)
+        F:FlexColumn(row.collapseItems)
         F:FlexColumn(row.priority)
         if row.early then F:FlexColumn(row.early,columnStep)end
         for _,control in pairs(row.scopes)do F:FlexColumn(control,columnStep)end
@@ -268,7 +275,7 @@ function F:CreateBuffList(panel,page)
                 row.label:SetText(match.label)
                 F:ResizeRowNameTooltip(row.label)
                 if entry.kind=="items" then
-                    F:CenterItemPlaceholder(row,nameX,row.queue)
+                    F:CenterItemPlaceholder(row,nameX,row.itemsEnabled)
                 end
                 local poisonItem=entry.kind=="poison" and F:PoisonItem(entry)
                 row.icon:SetTexture(poisonItem and C_Item.GetItemIconByID(poisonItem) or (entry.kind=="items" and F.itemsIcon or C_Spell.GetSpellTexture(id or entry.ids[1])) or "Interface\\Icons\\INV_Misc_QuestionMark")
@@ -295,12 +302,15 @@ function F:CreateBuffList(panel,page)
                     row.keep:SetEnabled(editable and repeatable)
                 end
                 row.priority:SetShown(F.db.bypassEnabled and entry.kind~="items")
-                row.queue:Show()
+                row.queue:SetShown(entry.kind~="items")
+                row.queue:SetChecked(F.db.standardQueue[key]~=false)
+                row.queue:SetEnabled(editable and not entry.manual)
+                row.itemsEnabled:SetShown(entry.kind=="items")
+                row.itemsEnabled:SetChecked(F.db.itemsEnabled)
+                row.itemsEnabled:SetEnabled(editable)
                 row.collapseItems:SetShown(entry.kind=="items")
                 row.collapseItems:SetChecked(F.db.collapseBagItems)
                 row.collapseItems:SetEnabled(editable)
-                row.queue:SetChecked(entry.kind=="items" and F.db.itemsEnabled or entry.kind~="items" and F.db.standardQueue[key]~=false)
-                row.queue:SetEnabled(editable and (entry.kind=="items" or not entry.manual))
                 row.priority:SetChecked(F.db.priorityBuffs[key])
                 row.priority:SetEnabled(editable and not entry.manual)
                 local movable=editable and not self.buffSearching

@@ -243,8 +243,8 @@ function F:CreateItemsPage(panel,page)
     local function text(value,x,y,width)
         return F:AddOptionsText(page,value,x,y,width or 950)
     end
-    F:AddPrimaryOptionsHeading(page,"Custom bag items",0,0)
-    local instructions="Add items from your bags and choose where and when you can use them."
+    F:AddPrimaryOptionsHeading(page,"Bag Items",0,0)
+    local instructions="Choose modes and frames. Combat items skip the queue."
     local message=text(instructions,0,-30)
     F:FlexName(message)
     local messageTime
@@ -280,24 +280,32 @@ function F:CreateItemsPage(panel,page)
     local content=F:CreateTableBody(page,tableTop,8)
     panel.itemContent=content
     local cogX,columnStep=956,F.optionCheckboxSpacing
-    local combatX=cogX-columnStep-(32-24)/2
-    local queueX=combatX-7*columnStep
+    local enabledX=30
+    local combatX=enabledX+2*columnStep
+    local iconX=combatX+60
+    local priorityX=cogX-columnStep-(32-24)/2
+    local queueX=priorityX-6*columnStep
     local statusX=queueX-76
-    local nameWidth=statusX-178
-    F:StyleOptionsTableHeading(text("Enabled",22,-64,65))
-    local buffHeading=F:StyleOptionsTableHeading(text("Buff\nMode",58,-54,64));buffHeading:SetJustifyH("CENTER")
-    local itemHeading=text("Item",134,-64,nameWidth+34)
+    local nameWidth=statusX-iconX-34-10
+    local function modeHeading(label,x,y)
+        local heading=F:StyleOptionsTableHeading(text(label,x+(32-columnStep)/2,y,columnStep))
+        heading:SetJustifyH("CENTER")
+        return heading
+    end
+    modeHeading("Enabled",enabledX,-64)
+    modeHeading("Buff\nMode",enabledX+columnStep,-54)
+    local combatHeading=modeHeading("Combat\nMode",combatX,-54)
+    local itemHeading=text("Item",iconX,-64,nameWidth+34)
     F:StyleOptionsTableHeading(itemHeading)
     itemHeading:SetJustifyH("CENTER")
     F:FlexName(itemHeading,columnStep,columnStep)
     F.flexNames[#F.flexNames].content=content
-    F:FlexColumn(F:StyleOptionsTableHeading(text("Status",statusX,-64,65)),columnStep,columnStep)
-    F:AddCheckboxHeading(page,"Queue",queueX,-64,columnStep,columnStep)
-    F:AddFrameScopeHeadings(page,queueX+columnStep,columnStep)
-    local bypassHeading=F:AddCheckboxHeading(page,"Bypass Q",combatX-columnStep,-64,0,columnStep)
-    local combatHeading=F:AddCheckboxHeading(page,"Combat\nMode",combatX,-54)
+    F:FlexColumn(F:StyleOptionsTableHeading(text("Status",statusX,-64,65)),columnStep)
+    F:AddCheckboxHeading(page,"Queue",queueX,-64,columnStep)
+    F:AddFrameScopeHeadings(page,queueX+columnStep)
+    local bypassHeading=F:AddCheckboxHeading(page,"Bypass Q",priorityX,-64)
     local hint=content.scroll:CreateFontString(nil,"OVERLAY","GameFontNormal")
-    hint:SetText("Drag and drop a bag item to add.");hint:SetJustifyH("CENTER")
+    hint:SetText("Drop a bag item here.");hint:SetJustifyH("CENTER")
     hint:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",14,"")
     panel.itemDropHint=hint
     function panel:UpdateItemDropHint()
@@ -322,11 +330,13 @@ function F:CreateItemsPage(panel,page)
         F:StyleOptionsTableRow(row,i)
         row.number=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
         row.number:SetPoint("LEFT",6,0); row.number:SetWidth(22); row.number:SetJustifyH("LEFT")
-        row.enabled=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate"); row.enabled:SetPoint("LEFT",30,0)
-        row.buffVisible=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");row.buffVisible:SetPoint("LEFT",30+columnStep,0)
+        for slot,column in ipairs({"enabled","buffVisible","combat"}) do
+            row[column]=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
+            row[column]:SetPoint("LEFT",enabledX+(slot-1)*columnStep,0)
+        end
         row:EnableMouse(true)
-        row.icon=row:CreateTexture(nil,"ARTWORK"); row.icon:SetSize(26,26); row.icon:SetPoint("LEFT",134,0)
-        row.name=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); row.name:SetPoint("LEFT",168,0); row.name:SetWidth(nameWidth); row.name:SetJustifyH("LEFT")
+        row.icon=row:CreateTexture(nil,"ARTWORK"); row.icon:SetSize(26,26)
+        row.name=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); row.name:SetWidth(nameWidth); row.name:SetJustifyH("LEFT")
         F:SetRowDetailTooltip(row,function(area)
             local entry=F.db.items[row.itemIndex]
             if not entry then return end
@@ -335,10 +345,10 @@ function F:CreateItemsPage(panel,page)
             GameTooltip:Show()
         end)
         row.status=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); row.status:SetPoint("LEFT",statusX,0); row.status:SetWidth(65); row.status:SetJustifyH("LEFT")
-        for slot,column in ipairs({"queue","self","party","raid","target","focus","priority","combat"}) do
+        for slot,column in ipairs({"queue","self","party","raid","target","focus","priority"}) do
             local checkbox=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
             checkbox:SetPoint("LEFT",queueX+(slot-1)*columnStep,0)
-            F:FlexColumn(checkbox,slot<=6 and columnStep or 0,slot<=7 and columnStep or 0)
+            F:FlexColumn(checkbox,column~="priority" and columnStep or 0)
             row[column]=checkbox
         end
         for _,scope in ipairs({"self","party","raid","target","focus"}) do
@@ -356,10 +366,14 @@ function F:CreateItemsPage(panel,page)
             local entry=F.db.items[row.itemIndex]
             if not InCombatLockdown() and F.db.bypassEnabled and entry and not entry.combat and not row.manualOnly then entry.prioritySelected=row.priority:GetChecked(); F:Refresh() end
         end)
-        row.priority:SetScript("OnEnter",function()
-            GameTooltip:SetOwner(row.priority,"ANCHOR_RIGHT"); GameTooltip:SetText("Bypass queue")
-            GameTooltip:AddLine(row.manualOnly and "Apply permanent fishing line manually." or F:PriorityHelp(),.8,.8,.8,true); GameTooltip:Show()
-        end)
+        local function queueTooltip(check,title,help)
+            local entry=F.db.items[row.itemIndex]
+            if row.manualOnly then help="Apply permanent fishing line manually."
+            elseif entry and entry.combat then help="Combat items are for manual use. Untick Combat Mode to queue this item." end
+            GameTooltip:SetOwner(check,"ANCHOR_RIGHT"); GameTooltip:SetText(title)
+            GameTooltip:AddLine(help,.8,.8,.8,true); GameTooltip:Show()
+        end
+        row.priority:SetScript("OnEnter",function() queueTooltip(row.priority,"Bypass queue",F:PriorityHelp()) end)
         row.priority:SetScript("OnLeave",function() GameTooltip:Hide() end)
         row.combat:SetScript("OnClick",function()
             local entry=F.db.items[row.itemIndex]
@@ -377,7 +391,7 @@ function F:CreateItemsPage(panel,page)
         end)
         row.buffVisible:SetScript("OnEnter",function()
             GameTooltip:SetOwner(row.buffVisible,"ANCHOR_RIGHT");GameTooltip:SetText("Enable in Buff Mode")
-            GameTooltip:AddLine("Show this item on selected frames outside combat. Combat items remain outside the buff queues.",.8,.8,.8,true)
+            GameTooltip:AddLine("Show this item on selected frames outside combat. You can also show it in Combat Mode.",.8,.8,.8,true)
             GameTooltip:Show()
         end)
         row.buffVisible:SetScript("OnLeave",function()GameTooltip:Hide()end)
@@ -393,10 +407,7 @@ function F:CreateItemsPage(panel,page)
             GameTooltip:SetOwner(row.buff,"ANCHOR_RIGHT"); GameTooltip:SetText("Configure item modes, targets and effect detection"); GameTooltip:Show()
         end)
         row.buff:SetScript("OnLeave",function() GameTooltip:Hide() end)
-        row.queue:SetScript("OnEnter",function()
-            GameTooltip:SetOwner(row.queue,"ANCHOR_RIGHT"); GameTooltip:SetText("Standard queue")
-            GameTooltip:AddLine(row.manualOnly and "Apply permanent fishing line manually." or F:QueueHelp(),.8,.8,.8,true); GameTooltip:Show()
-        end)
+        row.queue:SetScript("OnEnter",function() queueTooltip(row.queue,"Standard queue",F:QueueHelp()) end)
         row.queue:SetScript("OnLeave",function() GameTooltip:Hide() end)
         row.enabled:SetScript("OnClick",function()
             if not InCombatLockdown() and F.db.items[row.itemIndex] then F.db.items[row.itemIndex].enabled=row.enabled:GetChecked(); F:Refresh() end
@@ -420,13 +431,16 @@ function F:CreateItemsPage(panel,page)
         end,function() return row.itemIndex~=nil and not panel.itemSearching end)
 
         F:FlexRow(row);F:FlexName(row.name,columnStep,columnStep)
-        F:FlexColumn(row.status,columnStep,columnStep)
+        F:FlexColumn(row.status,columnStep)
         for _,control in ipairs({row.buff,row.remove})do F:FlexColumn(control)end
         rows[i]=row
     end
     function panel:UpdateItemRows()
         bypassHeading:SetShown(F.db.bypassEnabled)
         combatHeading:SetShown(F.db.combatClicks)
+
+        local nameStart=iconX-(F.db.combatClicks and 0 or columnStep)
+        itemHeading:SetPoint("TOPLEFT",nameStart,-64)
         local query=search.query or ""
         self.itemSearching=query~=""
         local visible={}
@@ -447,6 +461,8 @@ function F:CreateItemsPage(panel,page)
             row.itemIndex=match and match.index
             row:SetShown(entry~=nil)
             if entry then
+                row.icon:SetPoint("LEFT",nameStart,0)
+                row.name:SetPoint("LEFT",nameStart+34,0)
                 row.number:SetText(match.index)
                 local data=match.data
                 row.manualOnly=match.category.fishing=="line"

@@ -247,6 +247,7 @@ function F:UpgradeSettings(settings)
     end
     settings.frameModifier=nil
     settings.priorityModifier=nil
+    settings.combatIncludeBuffs=nil
     settings.bypassEnabled=settings.bypassEnabled==true
     if self.class=="MAGE" and type(settings.priority)=="table" then
         for index,key in ipairs(settings.priority) do if key=="frostArmor" then settings.priority[index]="iceArmor" end end
@@ -355,7 +356,9 @@ end
 function F:SetCombatTooltip(check)
     check:SetScript("OnEnter",function()
         GameTooltip:SetOwner(check,"ANCHOR_RIGHT"); GameTooltip:SetText("Enable in Combat Mode")
-        GameTooltip:AddLine("Show this item in Combat Mode. Use Enable in Buff Mode on the same row to keep it available outside combat. Combat items stay out of both buff queues.",.8,.8,.8,true)
+        GameTooltip:AddLine("Show this item during combat. You can also show it in Buff Mode.",.8,.8,.8,true)
+        local queues=F.db.bypassEnabled and "Queue and Bypass Q" or "Queue"
+        GameTooltip:AddLine("Enabling Combat Mode clears "..queues.." so you choose when to use this item.",1,.82,0,true)
         GameTooltip:Show()
     end)
     check:SetScript("OnLeave",function() GameTooltip:Hide() end)

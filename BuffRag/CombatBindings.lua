@@ -52,7 +52,7 @@ end
 
 function F:ValidateCombatKeybind(key,scope,chord,confirmedAction)
     if InCombatLockdown() or not self.db.combatClicks or not self:CanBindCombatRow(self.combatCatalogue[key],scope) then
-        return false,'Use an Icon only row on the Target or Focus tab.'
+        return false,'Choose an additional button on the Target or Focus tab.'
     end
     if not chord then return true end
     for _,staged in ipairs(self.bindingDraft and self.bindingDraft.keys or {}) do

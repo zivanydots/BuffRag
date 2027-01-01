@@ -140,15 +140,10 @@ function F:CreateFrameIconOptions(panel)
         end,control,heading
     end
     local syncAnchor,anchorMenu=dropdown("Anchor",1,0,{{"Left","left"},{"Right","right"},{"Top","top"},{"Bottom","bottom"},{"Center","center"}})
-    local syncGrow,growMenu=dropdown("Icon stack grow direction",7,244,{{"Left","left"},{"Right","right"}})
-    local syncWrapDirection,wrapDirectionMenu,wrapDirectionLabel=dropdown("Additional row position",9,244,{{"Above","above"},{"Below","below"},{"Centered","center"}},-171)
-    wrapDirectionMenu:SetScript("OnEnter",function()
-        GameTooltip:SetOwner(wrapDirectionMenu,"ANCHOR_RIGHT")
-        GameTooltip:SetText("Additional row position")
-        GameTooltip:AddLine("Above or Below keeps the first row in place. Centered shifts existing icons when the second row appears.",.8,.8,.8,true)
-        GameTooltip:Show()
-    end)
-    wrapDirectionMenu:SetScript("OnLeave",function()GameTooltip:Hide()end)
+    local syncGrow,growMenu=dropdown("Grow direction",7,244,{{"Left","left"},{"Right","right"}})
+    local syncWrapDirection,wrapDirectionMenu,wrapDirectionLabel=dropdown("Second row position",9,244,{{"Above","above"},{"Below","below"},{"Centered","center"}},-171)
+    self:SetOptionsTooltip(wrapDirectionMenu,"Second row position",
+        "Above and Below keep the first row in place. Centered shifts both rows around the anchor.")
     window.raidPreviewSize=10
     local raidSizeTabs={}
     for index,size in ipairs({10,25,40}) do
@@ -197,38 +192,23 @@ function F:CreateFrameIconOptions(panel)
     local wrapHeading=self:AddOptionsHeadingText(controls,"Icon wrapping",4,-143)
     local wrap=slider("Wrap","Icons per row",8,0,15,4,-186,207)
     _G.BuffRagFrameIconWrapLow:SetText("Off")
-    wrap:SetScript("OnEnter",function()
-        GameTooltip:SetOwner(wrap,"ANCHOR_RIGHT")
-        GameTooltip:SetText("Icons per row")
-        GameTooltip:AddLine("Start a new row after this many icons. Set to 0 to keep a single row.",.8,.8,.8,true)
-        GameTooltip:Show()
-    end)
-    wrap:SetScript("OnLeave",function()GameTooltip:Hide()end)
+    self:SetOptionsTooltip(wrap,"Icons per row","Choose how many icons fit in a row. Off keeps all icons on one row.")
     local collapseSecondRow=CreateFrame("CheckButton",nil,controls,"UICheckButtonTemplate")
     collapseSecondRow:SetSize(22,22)
     collapseSecondRow:SetPoint("TOPLEFT",4,-225)
-    collapseSecondRow.text:SetText("Use additional row before collapse")
+    collapseSecondRow.text:SetText("Allow two rows")
+    local grouping=self:AddOptionsText(controls,"",244,-231,210)
     collapseSecondRow:SetScript("OnClick",function()
         change(10,collapseSecondRow:GetChecked()==true)
     end)
-    collapseSecondRow:SetScript("OnEnter",function()
-        GameTooltip:SetOwner(collapseSecondRow,"ANCHOR_RIGHT")
-        GameTooltip:SetText("Additional row before collapse")
-        GameTooltip:AddLine("On: show up to twice Icons per row. Off: use one row. When the limit is exceeded, Bag Items combine first, then queued buffs collapse into a numbered icon if needed. Other manual icons stay visible.",.8,.8,.8,true)
-        GameTooltip:Show()
-    end)
-    collapseSecondRow:SetScript("OnLeave",function()GameTooltip:Hide()end)
+    self:SetOptionsTooltip(collapseSecondRow,"Allow two rows",
+        "Double the number of icons before grouping. Bag Items group first. If Collapse queued icons is on, queued buffs group next. Manual spell buttons stay visible.")
     local linked=CreateFrame("CheckButton",nil,controls,"UICheckButtonTemplate")
     linked:SetSize(22,22)
     linked:SetPoint("LEFT",sizeSlider,"RIGHT",33,0)
-    linked.text:SetText("Link sizes across modes and frames")
-    linked:SetScript("OnEnter",function()
-        GameTooltip:SetOwner(linked,"ANCHOR_RIGHT")
-        GameTooltip:SetText("Link icon sizes")
-        GameTooltip:AddLine("When linked, changing an icon size also changes it in Buff Mode and Combat Mode on the other linked frame types. Unlink to set each mode and frame size separately.",.8,.8,.8,true)
-        GameTooltip:Show()
-    end)
-    linked:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    linked.text:SetText("Link icon sizes")
+    self:SetOptionsTooltip(linked,"Link icon sizes",
+        "Use one size for Buff Mode and Combat Mode across linked frames. Link Raid separately on the Raid tab.")
     linked:SetScript("OnClick",function()
         if InCombatLockdown() then return end
         local checked=not not linked:GetChecked()
@@ -245,11 +225,15 @@ function F:CreateFrameIconOptions(panel)
     end)
 
     local status=self:AddOptionsText(controls,"",4,-225,450)
-    local legend=self:AddOptionsText(window,"Blue icons indicate the enabled buff icon layout, while orange icons indicate the enabled combat icon layout.",12,-326,466)
+    local legend=self:AddOptionsText(window,"",12,-326,466)
+    legend:ClearAllPoints()
+    legend:SetPoint("BOTTOMLEFT",16,41)
     local defaults=CreateFrame("Button",nil,window,"UIPanelButtonTemplate")
-    defaults:SetSize(92,22)
+    defaults:SetSize(140,22)
     defaults:SetPoint("BOTTOMLEFT",12,9)
-    defaults:SetText("Defaults")
+    defaults:SetText("Restore defaults")
+    self:SetOptionsTooltip(defaults,"Restore default layouts",
+        "Reset icon sizes and positions for every frame and mode. Your spells, items and keybinds stay the same.")
     defaults:SetScript("OnClick",function()
         window.raidPreviewSize=10
         window.manualSizeModes={}
@@ -257,9 +241,10 @@ function F:CreateFrameIconOptions(panel)
         window:Sync()
     end)
     local reset=CreateFrame("Button",nil,window,"UIPanelButtonTemplate")
-    reset:SetSize(92,22)
+    reset:SetSize(140,22)
     reset:SetPoint("BOTTOM",0,9)
-    reset:SetText("Reset")
+    reset:SetText("Revert changes")
+    self:SetOptionsTooltip(reset,"Revert changes","Restore all icon layouts to how they looked when you opened this window.")
     reset:SetScript("OnClick",function()
         if InCombatLockdown() or not window.sessionOptions then return end
         window:SetScript("OnUpdate",nil)
@@ -429,10 +414,10 @@ function F:CreateFrameIconOptions(panel)
         local kind=dr and F.drLayoutKinds[self.drScope] or (self.scope=="party" and self.partyStyle or self.scope)
         if kind~=self.kind then closeMenus() end
         self.kind=kind
-        dragHint:SetText(dr and "Drag the DR preview icons to position them."
+        dragHint:SetText(dr and "Drag the DR icons to position them."
             or F:FixedPortraitModifier(kind)
-                and "Drag icon rows to position them. Modifier previews stay on the unit portrait."
-            or "Drag icon rows to position them. Hover a modifier icon to choose Separate, Row, or Stack; drag to place it.")
+                and "Drag rows to move them. Modifier icons stay on the portrait."
+            or "Drag icons to move them. Hover a modifier icon to change its layout.")
         local showParty=not dr and self.scope=="party"
         local showRaid=not dr and self.scope=="raid"
         local showNameplates=kind=="drNameplate"
@@ -449,9 +434,8 @@ function F:CreateFrameIconOptions(panel)
         nameplates:SetChecked(F.db.drNameplates)
         local buffs=self.mode=="buffs"
         self:SetHeight(dr and 340 or (hasSubtabs and (buffs and 465 or 410) or (buffs and 440 or 385)))
-        legend:SetPoint("TOPLEFT",12,dr and -284 or (hasSubtabs and (buffs and -406 or -351) or (buffs and -381 or -326)))
         controls:SetHeight(dr and 200 or (buffs and 300 or 245))
-        status:ClearAllPoints();status:SetPoint("TOPLEFT",controls,"TOPLEFT",4,dr and -171 or (buffs and -280 or -225))
+        status:ClearAllPoints();status:SetPoint("TOPLEFT",controls,"TOPLEFT",4,dr and -154 or (buffs and -266 or -220))
         for index,choice in ipairs(frameTabs) do
             local scope=choice[2]
             local tab=tabs[scope]
@@ -471,12 +455,23 @@ function F:CreateFrameIconOptions(panel)
         wrapHeading:SetShown(not dr)
         wrap:SetShown(not dr)
         local wrapCount=not dr and F.db[layouts[self.kind][8]] or 0
+        local twoRows=buffs and F.db[layouts[self.kind][10]]~=false
         collapseSecondRow:SetShown(buffs and wrapCount>0)
-        if buffs and wrapCount>0 then collapseSecondRow:SetChecked(F.db[layouts[self.kind][10]]) end
-        wrapDirectionMenu:SetShown(not dr and (not buffs or F.db[layouts[self.kind][10]]))
-        wrapDirectionLabel:SetShown(not dr and (not buffs or F.db[layouts[self.kind][10]]))
-        legend:SetText(dr and "Green icons preview the DR layout. Change tracking and live opacity in Global Settings."
-            or "Blue icons indicate the enabled buff icon layout, while orange icons indicate the enabled combat icon layout.")
+        collapseSecondRow:SetChecked(twoRows)
+        local showDirection=wrapCount>0 and (not buffs or twoRows)
+        wrapDirectionMenu:SetShown(showDirection)
+        wrapDirectionLabel:SetShown(showDirection)
+        grouping:SetShown(buffs)
+        if buffs then
+            local limit=F:BuffIconLimit(kind,wrapCount)
+            local count=limit and (limit..(limit==1 and " icon" or " icons"))
+            if not limit then grouping:SetText("One row with no icon limit")
+            elseif F.db.collapseBuffQueue then grouping:SetText("Up to "..count.." before grouping")
+            elseif F.db.collapseBagItems then grouping:SetText("Bag Items always grouped")
+            else grouping:SetText("Bag Items group after "..count) end
+        end
+        legend:SetText("Preview      "..(dr and "|cff53e970Diminishing returns|r"
+            or "|cff66b3ffBuff Mode|r" .. (F.db.combatClicks and "      |cffff9944Combat Mode|r" or "")))
         syncAnchor()
         syncGrow()
         if not dr then syncWrapDirection() end
@@ -523,6 +518,7 @@ function F:CreateFrameIconOptions(panel)
     window.anchor=anchorMenu
     window.grow=growMenu
     window.wrap=wrap
+    window.grouping=grouping
     window.collapseSecondRow=collapseSecondRow
     window.wrapHeading=wrapHeading
     window.wrapDirection=wrapDirectionMenu

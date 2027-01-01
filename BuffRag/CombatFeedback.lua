@@ -355,15 +355,32 @@ for _,event in ipairs({"UNIT_SPELLCAST_SENT","UNIT_SPELLCAST_SUCCEEDED","UNIT_SP
 end
 events:SetScript("OnEvent",function(_,event,...) F:CastFeedbackEvent(event,...) end)
 
-function F:CreateCombatFeedbackExamples(parent,x,y)
-    x,y=x or 500,y or 210
-    for index,example in ipairs({{"success","Cast completed"},{"failed","Failed or interrupted"}}) do
-        local sample=CreateFrame("Frame",nil,parent)
-        sample:SetPoint("TOPLEFT",x+(index-1)*150,-y); sample:SetSize(26,26)
-        local icon=sample:CreateTexture(nil,"BACKGROUND"); icon:SetAllPoints(sample)
-        icon:SetTexture("Interface\\Icons\\Spell_Shadow_SoulGem")
-        sample.feedbackExample=true
-        self:CreateCastFeedbackVisual(sample); self:SetIconFeedback(sample,example[1])
-        self:AddOptionsText(parent,example[2],x+32+(index-1)*150,-y-6,115)
+function F:CreateCombatFeedbackExamples(parent,result,clock)
+    local function examples(control)
+        local row=CreateFrame("Frame",nil,parent)
+        row:SetPoint("LEFT",control,"LEFT",244,0)
+        row:SetSize(220,26)
+        return row
     end
+    local function example(row,x,texture,label)
+        local sample=CreateFrame("Frame",nil,row)
+        sample:SetPoint("TOPLEFT",x,0);sample:SetSize(26,26)
+        local icon=sample:CreateTexture(nil,"BACKGROUND")
+        icon:SetAllPoints(sample);icon:SetTexture(texture)
+        self:AddOptionsText(row,label,x+32,-7,104)
+        return sample
+    end
+    local results=examples(result)
+    for i,state in ipairs({"success","failed"}) do
+        local sample=example(results,(i-1)*106,"Interface\\Icons\\Spell_Shadow_SoulGem",i==1 and "Success" or "Failed")
+        sample.feedbackExample=true
+        self:CreateCastFeedbackVisual(sample);self:SetIconFeedback(sample,state)
+    end
+    local countdown=examples(clock)
+    local timer=example(countdown,0,"Interface\\Icons\\Spell_Nature_ResistNature","Seconds left")
+    local shade=timer:CreateTexture(nil,"ARTWORK")
+    shade:SetAllPoints();shade:SetColorTexture(0,0,0,.42)
+    local number=timer:CreateFontString(nil,"OVERLAY","GameFontHighlightOutline")
+    number:SetPoint("CENTER");number:SetText("2.4")
+    return results,countdown
 end

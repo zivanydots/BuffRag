@@ -263,7 +263,7 @@ function F:CreateReorderArrow(row,x,direction,move,edge)
 end
 
 
-function F:EnableRowReorder(row,content,rows,stride,getID,move,available,offset)
+function F:EnableRowReorder(row,content,rows,stride,getID,move,available,offset,lastMovable)
     row:RegisterForDrag("LeftButton")
     local source,sourceIndex,preview,marker,destination
     row:SetScript("OnEnter",function()
@@ -289,12 +289,15 @@ function F:EnableRowReorder(row,content,rows,stride,getID,move,available,offset)
         destination=nil;marker:Hide()
         if not top or not left or x<left or x>left+scroll:GetWidth() or y>top or y<top-scroll:GetHeight() then return end
         local delta=y>top-22 and -1 or (y<top-scroll:GetHeight()+22 and 1 or 0)
-        local maximum=math.max(0,content:GetHeight()-scroll:GetHeight())
+        local count=lastMovable and lastMovable() or 0
+        if not lastMovable then
+            for _,candidate in ipairs(rows) do if candidate:IsShown() then count=count+1 end end
+        end
+        local height=lastMovable and (count-offset)*stride or content:GetHeight()
+        local maximum=math.max(0,height-scroll:GetHeight())
         if delta~=0 and (elapsed or 0)>0 then
             scroll:SetVerticalScroll(math.max(0,math.min(maximum,scroll:GetVerticalScroll()+delta*220*elapsed)))
         end
-        local count=0
-        for _,candidate in ipairs(rows) do if candidate:IsShown() then count=count+1 end end
         local boundary=math.max(0,math.min(count-(offset or 0),math.floor((content:GetTop()-y)/stride+.5)))
         local before=boundary+1+(offset or 0)
         destination=math.max(1+(offset or 0),math.min(count,before-(sourceIndex<before and 1 or 0)))
@@ -520,7 +523,7 @@ function F:CreateOptions()
     local reset = CreateFrame("Button", "BuffRagResetDefaults", body, "UIPanelButtonTemplate")
     reset:SetSize(150, 24)
     reset:SetPoint("BOTTOMLEFT", 20, 20)
-    reset:SetText("Defaults")
+    reset:SetText("Restore defaults")
     reset:SetScript("OnClick", function() F:ResetDefaults() end)
     reset:SetScript('OnEnter',function()GameTooltip:SetOwner(reset,'ANCHOR_RIGHT');GameTooltip:SetText('Defaults for this view');GameTooltip:AddLine(F:ResetHelp(),.8,.8,.8,true);GameTooltip:Show()end)
     reset:SetScript('OnLeave',function()GameTooltip:Hide()end)

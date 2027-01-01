@@ -5,6 +5,15 @@ function F:CaptureOptionsWheel(window)
     window:EnableMouseWheel(true)
     window:SetScript("OnMouseWheel",function() end)
 end
+function F:SetOptionsTooltip(control,title,description)
+    control:SetScript("OnEnter",function()
+        GameTooltip:SetOwner(control,"ANCHOR_RIGHT")
+        GameTooltip:SetText(title)
+        GameTooltip:AddLine(description,1,1,1,true)
+        GameTooltip:Show()
+    end)
+    control:SetScript("OnLeave",function() GameTooltip:Hide() end)
+end
 function F:CreateFloatingOptions(name,width,height)
     local window=CreateFrame("Frame",name,UIParent,"BackdropTemplate,SecureHandlerStateTemplate")
     window:SetAttribute("_onstate-combat",[[if newstate=="combat" then self:Hide() end]])
@@ -205,7 +214,7 @@ end
 function F:CreateBindingControls(panel,page,top)
     top=top or -174
     panel.keyboardHeading=F:AddOptionsHeading(page,"Self-buff queue keybind",0,top,464)
-    local description=F:AddOptionsText(page,"Press this shortcut to use the next eligible Queue entry on yourself.",0,top-27,450)
+    local description=F:AddOptionsText(page,"Use the next queued buff or item on yourself.",0,top-27,450)
     local label=F:AddOptionsText(page,"",0,top-55,450)
     local status=F:AddOptionsText(page,"",0,top-108,450)
     local capture=CreateFrame("Button","BuffRagSetBinding",page,"UIPanelButtonTemplate")
@@ -230,7 +239,6 @@ function F:CreateBindingControls(panel,page,top)
             link:SetWidth(width)
             link.label:SetWidth(width)
         end
-        description:SetText("Press this shortcut to use the next eligible Queue entry on yourself.")
         capture:SetEnabled(not InCombatLockdown()); clear:SetEnabled(not InCombatLockdown() and #keys>0)
     end
     function panel:CancelBindingCapture()

@@ -14,7 +14,9 @@ function F:CreateGlobalSettings(panel)
     close:SetPoint("TOPRIGHT",-8,-7);close:SetSize(22,22);close:SetText("X")
     close:SetScript("OnClick",function() window:Hide() end)
     local defaults=CreateFrame("Button",nil,window,"UIPanelButtonTemplate")
-    defaults:SetPoint("BOTTOMLEFT",12,9);defaults:SetSize(92,22);defaults:SetText("Defaults")
+    defaults:SetPoint("BOTTOMLEFT",12,9);defaults:SetSize(140,22);defaults:SetText("Restore defaults")
+    self:SetOptionsTooltip(defaults,"Restore global defaults",
+        "Reset all four Global Settings tabs and clear the self-buff keybind. Your spell assignments, Bag Items and frame layouts stay the same.")
     defaults:SetScript("OnClick",function()
         F:ResetDisplayedDefaults(false,true)
         window:SetScale(panel:GetScale())
@@ -93,56 +95,57 @@ function F:CreateGlobalSettings(panel)
         end)
     end
 
-    text(buffs,"Middle-click a friendly unit frame to apply its next queued buff or item. With collapse enabled, a queue icon appears when icons exceed the frame's visible limit.",0,0,450)
+    text(buffs,"Middle-click a friendly frame to apply its next queued buff or item.",0,0,450)
     panel.bypassCheckbox=check(buffs,"BuffRagBypassEnabled","bypassEnabled","Enable Bypass Q",
-        "Right-click the queue icon, when it appears after the visible limit is exceeded, to use only Bypass Q entries in list order.",-40)
-    check(buffs,"BuffRagCollapseBuffQueue","collapseBuffQueue","Collapse queued icons",
-        "Bag Items combine automatically when icons exceed the frame's visible limit. With this option on, any remaining queued icons then collapse into a numbered queue icon. Set the limit in Configure Frame Icons. Other manual icons stay visible.",-100)
+        "Right-click the queue icon to use only Bypass Q entries.",-30)
+    self:SetOptionsTooltip(panel.bypassCheckbox,"Bypass Q",
+        "Adds a Bypass Q column to Buff Mode and Bag Items. When a numbered queue icon appears, right-click it to use the next marked entry in list order.")
+    local collapse=check(buffs,"BuffRagCollapseBuffQueue","collapseBuffQueue","Collapse queued icons",
+        "Group queued icons when they exceed the frame's limit.",-88)
+    self:SetOptionsTooltip(collapse,"Collapse queued icons",
+        "Set the limit in Configure Frame Icons. Bag Items group first. If the frame is still over its limit, queued entries share a numbered icon. Manual spell buttons stay visible.")
     check(buffs,"BuffRagQueueGlow","queueGlow","Highlight next queued buff",
-        "Show a gold glow around the next ready spell or item in the standard queue.",-160,nil,0,190)
-    check(buffs,"BuffRagAutoDownrank","autoDownrank","Automatic buff downranking",
-        "Use the highest rank each ally can receive. Skip the buff if no rank fits.",-160,nil,235,190)
-    self:CreateBindingControls(panel,buffs,-225)
+        "Give the next ready spell or item a gold glow.",-146,nil,0,190)
+    local downrank=check(buffs,"BuffRagAutoDownrank","autoDownrank","Automatic buff downranking",
+        "Use the highest rank each ally can receive.",-146,nil,235,190)
+    self:SetOptionsTooltip(downrank,"Automatic buff downranking",
+        "If a buff is too powerful for an ally, choose a lower learned rank. Skip the buff if no rank fits.")
+    self:CreateBindingControls(panel,buffs,-217)
 
     local function combatEnabled() return F.db.combatClicks end
-    check(combat,"BuffRagCombatClicks","combatClicks","Enable Combat Mode","Show your configured spell and item actions on unit frames during combat.",0)
-    check(combat,"BuffRagCombatIncludeBuffs","combatIncludeBuffs","Include Buff Mode abilities","Make Buff Mode spells available when configuring friendly Combat Mode frames.",-59,combatEnabled)
-    check(combat,"BuffRagCombatFeedback","combatFeedback","Show cast feedback","Show a green check for a completed cast or a red X for a failed or interrupted cast.",-118,combatEnabled)
-    self:CreateCombatFeedbackExamples(combat,10,171)
-    local castTimeExample=CreateFrame("Frame",nil,combat)
-    castTimeExample:SetPoint("TOPLEFT",312,-171);castTimeExample:SetSize(26,26)
-    local castTimeIcon=castTimeExample:CreateTexture(nil,"BACKGROUND")
-    castTimeIcon:SetAllPoints();castTimeIcon:SetTexture("Interface\\Icons\\Spell_Nature_ResistNature")
-    local castTimeShade=castTimeExample:CreateTexture(nil,"ARTWORK")
-    castTimeShade:SetAllPoints();castTimeShade:SetColorTexture(0,0,0,.42)
-    local castTimeNumber=castTimeExample:CreateFontString(nil,"OVERLAY","GameFontHighlightOutline")
-    castTimeNumber:SetPoint("CENTER");castTimeNumber:SetText("2.4")
-    text(combat,"Cast time",344,-177,110)
-    local function castTimeAvailable() return combatEnabled() end
-    check(combat,"BuffRagCombatCastTimeFeedback","combatCastTimeFeedback","Show cast time feedback",
-        "Count down an active modifier cast and update its timer after pushback.",-207,castTimeAvailable)
+    check(combat,"BuffRagCombatClicks","combatClicks","Enable Combat Mode","Use assigned spells and items on unit frames in combat.",0)
+    local result=check(combat,"BuffRagCombatFeedback","combatFeedback","Show cast result",
+        "Mark successful and failed casts.",-68,combatEnabled,0,200)
+    self:SetOptionsTooltip(result,"Show cast result",
+        "A green check marks a completed cast. A red X marks a failed or interrupted cast.")
+    local clock=check(combat,"BuffRagCombatCastTimeFeedback","combatCastTimeFeedback","Show cast countdown",
+        "Updates after spell pushback.",-136,combatEnabled,0,200)
+    local results,countdown=self:CreateCombatFeedbackExamples(combat,result,clock)
     syncers[#syncers+1]=function()
-        castTimeExample:SetAlpha(castTimeAvailable() and F.db.combatCastTimeFeedback and 1 or .45)
+        results:SetAlpha(combatEnabled() and F.db.combatFeedback and 1 or .45)
+        countdown:SetAlpha(combatEnabled() and F.db.combatCastTimeFeedback and 1 or .45)
     end
-    slider(combat,"Combat icon opacity","combatOpacity",0,100,5,-265,combatEnabled)
-    text(combat,"Out-of-range icons and dispels with nothing to remove use half this opacity.",0,-288)
+    slider(combat,"Combat icon opacity","combatOpacity",0,100,5,-222,combatEnabled)
+    text(combat,"Out-of-range actions and dispels with nothing to remove appear at half opacity.",0,-251)
 
     local function drEnabled() return F.db.drEnabled end
-    check(dr,"BuffRagEnableDR","drEnabled","Enable diminishing returns (DR) tracking",
-        "Track DR on hostile players. Choose displays in Configure Frame Icons. A ~ marks an estimated reset time.",0)
+    local tracking=check(dr,"BuffRagEnableDR","drEnabled","Track diminishing returns (DR)",
+        "Track resets on enemy players. A ~ marks an estimate.",0)
+    self:SetOptionsTooltip(tracking,"Diminishing returns",
+        "Choose Target, Focus or enemy nameplates under Configure Frame Icons. Green icons show the layout preview.")
     local opacityY=-88
     local drSpell=self:DREstimateSpell()
     if drSpell then
         check(dr,"BuffRagDREstimates","drEstimates","Estimate from unconfirmed casts",
-            "Show a rough timer for supported casts when the game cannot confirm they landed.",-70,drEnabled)
+            "Estimate the reset time when the game cannot confirm a hit.",-70,drEnabled)
         opacityY=-158
     end
     slider(dr,"DR icon opacity","drOpacity",0,100,5,opacityY,drEnabled)
-    text(dr,"Adjust the opacity of live DR icons. Green shading identifies the layout preview.",0,opacityY-23)
+    text(dr,"Choose where to show DR in Configure Frame Icons.",0,opacityY-29)
 
     slider(general,"Window zoom","windowZoom",65,100,5,-16)
-    text(general,"Resize the Buff Rag interface without changing the size of your unit-frame icons.",0,-39)
-    text(general,"Grouped Self buff icons",0,-91,220)
+    text(general,"Zoom changes the settings windows only. Frame icons keep their size.",0,-45)
+    text(general,"Self buffs while grouped",0,-91,220)
     local groupedSelfIcons=CreateFrame("DropdownButton",nil,general,"WowStyle1DropdownTemplate")
     groupedSelfIcons:SetPoint("TOPLEFT",0,-111);groupedSelfIcons:SetSize(220,24)
     local groupedChoices={{"Self frame only","self"},{"My group frame only","group"},{"Both frames","both"}}
@@ -164,20 +167,18 @@ function F:CreateGlobalSettings(panel)
         if groupedSelfIcons.SignalUpdate then groupedSelfIcons:SignalUpdate() end
     end
     panel.groupedSelfIconsDropdown=groupedSelfIcons
-    groupedSelfIcons:SetScript("OnEnter",function()
-        GameTooltip:SetOwner(groupedSelfIcons,"ANCHOR_RIGHT")
-        GameTooltip:SetText("Grouped Self buff icons")
-        GameTooltip:AddLine("Your group frame is the party or raid frame representing you. If it isn't shown, icons stay on Self. Combat actions stay as configured.",1,1,1,true)
-        GameTooltip:Show()
-    end)
-    groupedSelfIcons:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    text(general,"Choose where Buff Mode icons appear while grouped.",0,-146,220)
+    self:SetOptionsTooltip(groupedSelfIcons,"Self buffs while grouped",
+        "Your group frame is your own party or raid frame. If it's hidden, icons stay on Self. Combat actions stay as configured.")
+    text(general,"Choose where your buff icons appear.",0,-146,220)
     panel.minimapCheckbox=check(general,"BuffRagMinimapEnabled","minimapEnabled","Show minimap icon",
-        "Add a Buff Rag shortcut to the minimap.",-111,nil,244,180)
+        "Right-click to switch profiles.",-108,nil,244,180)
+    self:AddOptionsDivider(general,0,-185,454)
     local reset=CreateFrame("Button","BuffRagGlobalResetDefaults",general,"UIPanelButtonTemplate")
-    reset:SetPoint("TOPLEFT",0,-216);reset:SetSize(165,24);reset:SetText("Global Reset Settings")
+    reset:SetPoint("TOPLEFT",0,-276);reset:SetSize(165,24);reset:SetText("Reset all settings")
+    self:SetOptionsTooltip(reset,"Reset all settings",
+        "Restore every tab and frame layout, clear Bag Items and assignments, and remove the self-buff keybind. Click Save to keep the reset.")
     reset:SetScript("OnClick",function() F:ResetDisplayedDefaults(true) end)
-    text(general,"Restore defaults for all Buff Rag tabs, frame icons and the buff shortcut. Click Save to keep the reset.",0,-249)
+    text(general,"Resets all tabs, layouts and the queue keybind. Click Save to confirm.",179,-275,275)
     panel.globalReset=reset
     for index,entry in ipairs({
         {"Manage profiles",function()F:OpenProfileManager()end},
@@ -185,10 +186,10 @@ function F:CreateGlobalSettings(panel)
         {"Import settings",function()F:OpenProfileTransfer(true)end},
     }) do
         local button=CreateFrame("Button",nil,general,"UIPanelButtonTemplate")
-        button:SetPoint("TOPLEFT",(index-1)*152,-282);button:SetSize(144,24);button:SetText(entry[1])
+        button:SetPoint("TOPLEFT",(index-1)*152,-201);button:SetSize(144,24);button:SetText(entry[1])
         button:SetScript("OnClick",entry[2])
     end
-    text(general,"Right-click the minimap icon to switch profiles. Settings codes can be shared with the same class.",0,-311)
+    text(general,"Share settings with other players of the same class.",0,-233)
 
     function window:Sync()
         self.syncing=true

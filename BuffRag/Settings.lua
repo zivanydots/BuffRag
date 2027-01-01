@@ -1,6 +1,6 @@
 local _, F = ...
 local globalOptionKeys={'bypassEnabled','collapseBuffQueue','queueGlow','autoDownrank','groupedSelfIcons','combatClicks','combatOpacity','combatFeedback','combatCastTimeFeedback',
-    'combatIncludeBuffs','minimapEnabled','windowZoom','windowScale','drEnabled','drEstimates','drOpacity'}
+    'minimapEnabled','windowZoom','windowScale','drEnabled','drEstimates','drOpacity'}
 function F:CopySettings(source)
     local copy = {}
     for key, value in pairs(source) do
@@ -32,9 +32,9 @@ function F:CopyFrameIconOptions(source,destination)
 end
 function F:ResetHelp()
     local tab=self.options and self.options.selectedTab or 1
-    if tab==1 then return 'Restore Buff Mode rows, targets, queues and order. Item contents, combat assignments, general settings and placement are retained. Shared keep-in-bag choices shown here also reset.'end
-    if tab==2 then return 'Restore Bag Items to its default empty list. Buffs order, combat spell assignments, settings and placement are retained. Save to keep the reset, or discard it when closing.'end
-    if tab==3 then return 'Restore the displayed rows in this Combat profile, including their ranks, modifiers and order. Search and the filters limit which rows reset. Shared keep-in-bag choices shown here also reset.'end
+    if tab==1 then return 'Reset Buff Mode targets, queues, order and shared Keep in bags choices. Your Bag Items list stays intact.'end
+    if tab==2 then return 'Clear the Bag Items list. Click Save to keep the reset or discard changes when closing.'end
+    if tab==3 then return 'Clear modifier assignments for this frame and profile. Reset the filtered spell rows, including ranks, order and shared Keep in bags choices.'end
     return 'Restore the displayed settings.'
 end
 function F:ResetFrameIconDefaults()
@@ -111,7 +111,7 @@ function F:ResetDisplayedDefaults(global,settingsOnly)
     self:Refresh()
     if self.options and self.options.SyncFields then self.options:SyncFields()end
     self:UpdateSaveButton()
-    self:Print((global and 'All settings' or 'Displayed settings')..(self.editingOptions and ' reset in preview. Click Save to keep them.'or ' reset to defaults.'))
+    self:Print((global and 'All settings' or settingsOnly and 'Global settings' or 'Displayed settings')..(self.editingOptions and ' reset in preview. Click Save to keep them.'or ' reset to defaults.'))
 end
 local windowGeometry={windowPosition=true,windowWidth=true,windowHeight=true,floatingWindowPositions=true}
 local function equal(a, b, ignoreWindowGeometry)

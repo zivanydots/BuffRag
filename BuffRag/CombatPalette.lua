@@ -468,7 +468,7 @@ function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
             local function add(candidate,extra)
                 if not candidate then return end
                 candidate.combatOnly=true;candidate.queue=false;candidate.prioritySelected=false
-                if row.frame.showRankBadge then
+                if group.hasRanks and row.frame.showRankBadge then
                     for _,rank in ipairs(group.ranks) do
                         if rank.id==id then
                             candidate.rankBadge=rank.label:match("[Rr]ank%s*(%d+)")
@@ -536,7 +536,7 @@ function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
                     if id and rankLearned then
                         local effects=self:ActionMetadata(id)
                         local rankBadge
-                        if slot.rankID and slot.showRankBadge~=false then
+                        if group.hasRanks and slot.rankID and slot.showRankBadge~=false then
                             for _,rank in ipairs(group.ranks) do
                                 if rank.id==id then
                                     rankBadge=rank.label:match("[Rr]ank%s*(%d+)")

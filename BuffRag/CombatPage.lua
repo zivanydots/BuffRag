@@ -1,7 +1,7 @@
 local _,F=...
 function F:CreateCombatPage(panel,page)
-    self:AddPrimaryOptionsHeading(page,"Combat actions",0,0)
-    local summary=self:AddOptionsText(page,"Assign Shift, Ctrl, or Alt with your mouse buttons. Unmodified clicks keep their current behavior.",0,-30,950)
+    local title=self:AddPrimaryOptionsHeading(page,"Frame clicks",0,0)
+    local summary=self:AddOptionsText(page,"Choose a frame, then assign Shift, Ctrl or Alt clicks. Plain clicks stay unchanged.",0,-30,950)
     self:FlexName(summary)
     local overview=self:CreateTableBody(page,30,8,true)
     local overviewScroll=overview.scroll
@@ -89,7 +89,9 @@ function F:CreateCombatPage(panel,page)
     local enabledHeading=header("Enabled",20,60)
     local buffHeading=header("Buff\nMode",58,64,-257)
     local spellHeading=header("Spell / Ability",nameX,335)
-    local rankHeading=header("Level / Rank",0,140)
+    local dispelHeading=header("Dispel\nreminders",0,84)
+    local rankBadgeHeading=header("Show rank",0,84)
+    local rankHeading=header("Rank",0,120)
     local keyHeading=header("Keybind",0,82)
     local frameTabs={}
     panel.combatScope=panel.combatScope or "self"
@@ -155,9 +157,10 @@ function F:CreateCombatPage(panel,page)
     pinnedRule:SetSize(1090,3)
     pinnedRule:SetColorTexture(1,.82,0,.72)
     panel.combatPinnedRule=pinnedRule
-    local additionalHelp=F:AddOptionsText(tableChrome,
-        "Enable additional spell buttons on this frame. Click an icon to cast; choose its rank and whether to show that rank on the button.",
-        0,initialRuleY-13,950)
+    local additionalTitle=F:AddOptionsHeadingText(tableChrome,"Additional buttons",0,initialRuleY-12)
+    local additionalHelp=F:AddOptionsText(tableChrome,"Enabled buttons move to the top. Drag to reorder.",0,0,510)
+    additionalHelp:ClearAllPoints()
+    additionalHelp:SetPoint("LEFT",additionalTitle,"RIGHT",16,0)
     panel.combatTableChrome=tableChrome
     local content=self:CreateTableBody(page,53-initialRuleY,8,true)
     local scroll=content.scroll
@@ -169,7 +172,19 @@ function F:CreateCombatPage(panel,page)
         panel:UpdateCombatRows()
         scroll:SetVerticalScroll(0)
     end)
-    local rows={}
+    local rows,lastEnabled={},3
+    local rowStep=38
+    function panel:RevealCombatRow(key,scope)
+        if self.combatScope~=scope or not self:IsShown() then return end
+        for index=4,lastEnabled do
+            if rows[index].data.key==key then
+
+                local bottom=(index-3)*rowStep
+                scroll:SetVerticalScroll(math.max(0,bottom-scroll:GetHeight()))
+                return
+            end
+        end
+    end
     local keyInput=CreateFrame("EditBox",nil,UIParent)
     keyInput:SetSize(1,1);keyInput:SetAlpha(0);keyInput:SetAutoFocus(false);keyInput:EnableMouse(false)
     keyInput:SetFontObject(GameFontHighlightSmall)
@@ -290,6 +305,9 @@ function F:CreateCombatPage(panel,page)
                 panel:UpdateCombatRows()
             end
             cell:SetupMenu(function(_,root)
+
+
+                local catalogue=F.combatCatalogue or {}
                 local scope=panel.combatScope
                 local current=F:CombatClickAssignment(scope,modifier,mouse)
                 root:CreateTitle(modifier:upper().." + "..mouseChoice[1].." click")
@@ -299,7 +317,8 @@ function F:CreateCombatPage(panel,page)
                     function()assign("target")end)
                 root:CreateRadio("Open unit menu",function()return current and current.action=="menu" end,
                     function()assign("menu")end)
-                if current and current.action=="spell" and current.rankID then
+                local assigned=current and current.action=="spell" and catalogue[current.key]
+                if assigned and assigned.hasRanks and current.rankID then
                     local shown=current.showRankBadge~=false
                     root:CreateButton("Display chosen rank on icon: "..(shown and "On" or "Off"),function()
                         F:SetCombatClickRankBadge(scope,modifier,mouse,not shown)
@@ -307,7 +326,7 @@ function F:CreateCombatPage(panel,page)
                     end)
                 end
                 local choices={}
-                for key,group in pairs(F.combatCatalogue or {}) do
+                for key,group in pairs(catalogue) do
                     if not group.baseKey and not group.itemPlaceholder and group.learned
                         and group.allowed[scope] and F:CombatGroupVisible(group,scope)
                         and not (group.source and (group.source.created or group.source.kind=="poison")) then
@@ -317,16 +336,20 @@ function F:CreateCombatPage(panel,page)
                 table.sort(choices,function(a,b)return a.group.name<b.group.name end)
                 for _,choice in ipairs(choices) do
                     local group,key=choice.group,choice.key
-                    local submenu=root:CreateButton(group.name)
-                    submenu:CreateRadio("Highest learned",function()
-                        return current and current.action=="spell" and current.key==key and not current.rankID
-                    end,function()assign("spell",key)end)
-                    for _,rank in ipairs(group.ranks) do
-                        if rank.learned then
-                            local id=rank.id
-                            submenu:CreateRadio(rank.label,function()
-                                return current and current.action=="spell" and current.key==key and current.rankID==id
-                            end,function()assign("spell",key,id)end)
+                    if not group.hasRanks then
+                        root:CreateRadio(group.name,function()return assigned==group end,function()assign("spell",key)end)
+                    else
+                        local submenu=root:CreateButton(group.name)
+                        submenu:CreateRadio("Highest",function()
+                            return assigned==group and not current.rankID
+                        end,function()assign("spell",key)end)
+                        for _,rank in ipairs(group.ranks) do
+                            if rank.learned then
+                                local id=rank.id
+                                submenu:CreateRadio(rank.label,function()
+                                    return assigned==group and current.rankID==id
+                                end,function()assign("spell",key,id)end)
+                            end
                         end
                     end
                 end
@@ -336,22 +359,15 @@ function F:CreateCombatPage(panel,page)
     end
     local function showOutOfCombatTooltip(control,data)
         local group=data and data.group
-        if not F:CombatSupportsOutOfCombat(group) then
-            if group and group.buff then
-                GameTooltip:SetOwner(control,"ANCHOR_RIGHT")
-                GameTooltip:SetText("Configure this ability's out-of-combat icon in Buff Mode.")
-                GameTooltip:Show()
-            end
-            return
-        end
+        if not F:CombatSupportsOutOfCombat(group) then return end
         GameTooltip:SetOwner(control,"ANCHOR_RIGHT")
         GameTooltip:SetText("Enable in Buff Mode")
-        GameTooltip:AddLine("Show this Icon only action on the selected frame outside combat. SHIFT, CTRL, and ALT actions are always available in Buff Mode.",.8,.8,.8,true)
+        GameTooltip:AddLine("Show this button on the selected frame outside combat.",.8,.8,.8,true)
         GameTooltip:Show()
     end
     local function createRow(index)
-        local row=CreateFrame("Frame",nil,index<=3 and pinned or content);row:SetPoint("TOPLEFT",0,-(index<=3 and index-1 or index-4)*38);row:SetSize(1090,36)
-        F:StyleOptionsTableRow(row,index)
+        local row=CreateFrame("Frame",nil,index<=3 and pinned or content);row:SetPoint("TOPLEFT",0,-(index<=3 and index-1 or index-4)*rowStep);row:SetSize(1090,36)
+        F:StyleOptionsTableRow(row,index-3)
         row.number=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall");row.number:SetPoint("LEFT",6,0)
         row.enabled=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");row.enabled:SetPoint("LEFT",30,0)
         row.outOfCombat=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");row.outOfCombat:SetPoint("LEFT",30+F.optionCheckboxSpacing,0)
@@ -401,15 +417,20 @@ function F:CreateCombatPage(panel,page)
             GameTooltip:Show()
         end)
         row.rankBadge:SetScript("OnLeave",function()GameTooltip:Hide()end)
-        row.rankBadgeLabel=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-        row.rankBadgeLabel:SetPoint("LEFT",row.rankBadge,"RIGHT",0,0)
-        row.rankBadgeLabel:SetText("Display rank on button")
+        row.dispelReminders=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
+        F:SetOptionsTooltip(row.dispelReminders,"Dispel reminders",
+            "Dim the icon when there is nothing to remove. Show a symbol for matching effects and offer friendly cures after combat.")
+        row.dispelReminders:SetScript("OnClick",function(button)
+            if not row.data or InCombatLockdown() then return end
+            row.data.frame.dispelReminders=button:GetChecked()==true
+            F:Refresh()
+        end)
         row.configured=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
         row.configured:SetText("Configured in Bag Items tab")
         row.rank:SetupMenu(function(_,root)
-            local data=row.data;if not data or not data.group then return end
+            local data=row.data;if not data or not data.group or not data.group.hasRanks then return end
             if not data.group.baseKey then
-                root:CreateRadio("Highest learned",function()return not data.frame.rankID end,function()data.frame.rankID=nil;F:Refresh()end)
+                root:CreateRadio("Highest",function()return not data.frame.rankID end,function()data.frame.rankID=nil;F:Refresh()end)
             end
             for _,rank in ipairs(data.group.ranks)do
                 local id=rank.id
@@ -434,10 +455,6 @@ function F:CreateCombatPage(panel,page)
                 end
             elseif data.group.baseKey then
                 root:CreateButton("Remove additional rank",function()F:RemoveCombatRankRow(data.key)end)
-            end
-            if data.group.effects and(data.group.effects.cleanse or data.group.effects.purge)then
-                local create=root.CreateCheckbox or root.CreateRadio
-                create(root,'Dispel reminders (dimming, symbols and Post-combat)',function()return data.frame.dispelReminders~=false end,function()data.frame.dispelReminders=data.frame.dispelReminders==false;F:Refresh()end)
             end
         end)
         row.keybind=CreateFrame("Button",nil,row,"UIPanelButtonTemplate")
@@ -500,21 +517,26 @@ function F:CreateCombatPage(panel,page)
             end
             GameTooltip:Show()
         end)
-        F:EnableRowReorder(row,content,rows,38,function()return row.data and row.data.key end,function(key,to)F:ReorderCombatRow(key,to,panel.combatScope)end,function()return not panel.combatDispelsOnly and (panel.combatSearch.query or "")=="" and row.data and row.data.group and row.data.group.learned and row.data.frame.enabled and not row.data.modifier end,3)
+        F:EnableRowReorder(row,content,rows,rowStep,function()return row.data and row.data.key end,
+            function(key,to)F:ReorderCombatRow(key,to,panel.combatScope)end,
+            function()return not panel.combatDispelsOnly and (panel.combatSearch.query or "")=="" and row.data
+                and row.data.group and row.data.group.learned and row.data.frame.enabled and not row.data.modifier end,
+            3,function()return lastEnabled end)
         rows[index]=row
     end
-    local hasKeyColumn,hasKeepColumn,arrowCount=false,false,0
+    local hasKeyColumn,hasKeepColumn,hasDispelColumn,arrowCount=false,false,false,0
     local gridHeaderY=initialRuleY-38
-    local layoutWidth,layoutRows,layoutKey,layoutKeep,layoutArrowCount,layoutScroll,layoutOverviewScroll,layoutMouseCount
+    local layoutWidth,layoutRows,layoutKey,layoutKeep,layoutDispel,layoutArrowCount,layoutScroll,layoutOverviewScroll,layoutMouseCount
     function panel:LayoutCombatColumns()
         local width=self:GetWidth()
         local mouseCount=F:CombatMouseButtonCount()
         local needsScroll=content:GetHeight()-scroll:GetHeight()>=1
         local overviewNeedsScroll=overview:GetHeight()-overviewScroll:GetHeight()>=1
         if layoutWidth==width and layoutRows==#rows and layoutKey==hasKeyColumn and layoutKeep==hasKeepColumn
-            and layoutArrowCount==arrowCount and layoutScroll==needsScroll and layoutOverviewScroll==overviewNeedsScroll
+            and layoutDispel==hasDispelColumn and layoutArrowCount==arrowCount and layoutScroll==needsScroll and layoutOverviewScroll==overviewNeedsScroll
             and layoutMouseCount==mouseCount then return end
-        layoutWidth,layoutRows,layoutKey,layoutKeep,layoutArrowCount,layoutScroll,layoutOverviewScroll,layoutMouseCount=width,#rows,hasKeyColumn,hasKeepColumn,arrowCount,needsScroll,overviewNeedsScroll,mouseCount
+        layoutWidth,layoutRows,layoutKey,layoutKeep,layoutDispel=width,#rows,hasKeyColumn,hasKeepColumn,hasDispelColumn
+        layoutArrowCount,layoutScroll,layoutOverviewScroll,layoutMouseCount=arrowCount,needsScroll,overviewNeedsScroll,mouseCount
         local gutter=needsScroll and 28 or 0
         scroll:SetPoint("BOTTOMRIGHT",page,"BOTTOMRIGHT",-gutter,8)
         scroll.ScrollBar:SetShown(needsScroll)
@@ -539,7 +561,6 @@ function F:CreateCombatPage(panel,page)
         previews:SetWidth(previewWidth);previewRule:SetWidth(previewWidth);previewHelp:SetWidth(previewWidth)
         content:SetWidth(rowRight)
         pinned:SetWidth(rowRight)
-        additionalHelp:SetWidth(rowRight)
         local columnWidth=(rowRight-116)/3
         for column,heading in ipairs(gridHeads) do
             heading:ClearAllPoints()
@@ -567,9 +588,9 @@ function F:CreateCombatPage(panel,page)
         local firstArrowX=rowRight-arrowCount*20+2
         local upX=rowRight-(arrowCount==4 and 58 or 38)
         local edge=arrowCount==0 and rowRight or firstArrowX-6
-        local function place(heading,visible)
+        local function place(heading,visible,offset)
             local x=edge-heading:GetWidth()
-            heading:SetPoint("TOPLEFT",x,gridHeaderY)
+            heading:SetPoint("TOPLEFT",x,gridHeaderY+(offset or 0))
             if visible then edge=x-8 end
             return x
         end
@@ -579,14 +600,16 @@ function F:CreateCombatPage(panel,page)
         local keepX=place(keepHeading,hasKeepColumn)
         local keyX=place(keyHeading,hasKeyColumn)
         local rankX=place(rankHeading,true)
-        local rankBadgeX=rankX-170
-        local nameWidth=rankBadgeX-nameX-12
+        local rankBadgeX=place(rankBadgeHeading,true)
+        local dispelX=place(dispelHeading,hasDispelColumn,6)
+        local nameWidth=(hasDispelColumn and dispelX or rankBadgeX)-nameX-12
         spellHeading:SetWidth(nameWidth)
         for _,row in ipairs(rows) do
             row:SetWidth(rowRight)
             row.label:SetWidth(nameWidth)
             F:ResizeRowNameTooltip(row.label)
-            row.rankBadge:SetPoint("LEFT",row,"LEFT",rankBadgeX,0)
+            row.rankBadge:SetPoint("LEFT",row,"LEFT",rankBadgeX+(rankBadgeHeading:GetWidth()-row.rankBadge:GetWidth())/2,0)
+            row.dispelReminders:SetPoint("LEFT",row,"LEFT",dispelX+(dispelHeading:GetWidth()-row.dispelReminders:GetWidth())/2,0)
             row.rank:SetPoint("LEFT",row,"LEFT",rankX,0)
             row.keybind:SetPoint("LEFT",row,"LEFT",keyX,0)
             row.keep:SetPoint("LEFT",row,"LEFT",keepX+(keepHeading:GetWidth()-row.keep:GetWidth())/2,0)
@@ -609,7 +632,7 @@ function F:CreateCombatPage(panel,page)
         self.combatProfile=self.combatProfiles[scope]or 'friendly'
         self.combatScope=(scope=='target'or scope=='focus')and(scope..(self.combatProfile=='friendly'and 'Friendly'or ''))or scope
         self:UpdateCombatRows()
-        content.scroll:SetVerticalScroll(math.min(self.combatScrolls[scope]or 0,math.max(0,content:GetHeight()-content.scroll:GetHeight())))
+        content.scroll:SetVerticalScroll(math.min(self.combatScrolls[self.combatScope]or 0,math.max(0,content:GetHeight()-content.scroll:GetHeight())))
     end
     function panel:SelectCombatProfile(profile)
         local scope=self.combatFrameScope
@@ -619,6 +642,7 @@ function F:CreateCombatPage(panel,page)
     end
     function panel:UpdateCombatRows()
         local enabled=F.db.combatClicks
+        title:SetText(enabled and "Frame clicks" or "Combat Mode")
         summary:SetShown(enabled)
         overview:SetShown(not enabled)
         overviewScroll:SetShown(not enabled)
@@ -633,7 +657,7 @@ function F:CreateCombatPage(panel,page)
         gridHeaderY=ruleY-38
         pinned:SetHeight(pinnedHeight)
         pinnedRule:SetPoint("TOPLEFT",0,ruleY)
-        additionalHelp:SetPoint("TOPLEFT",tableChrome,"TOPLEFT",0,ruleY-13)
+        additionalTitle:SetPoint("TOPLEFT",tableChrome,"TOPLEFT",0,ruleY-12)
         countPicker:OverrideText(mouseCount.." buttons")
         countPicker:SetEnabled(not InCombatLockdown())
         for index,mouseRow in ipairs(mouseRows) do mouseRow:SetShown(index<=mouseCount) end
@@ -652,10 +676,11 @@ function F:CreateCombatPage(panel,page)
             F:SelectOptionsTab(tab,tab.profile==self.combatProfile)
         end
         local data=F:CombatDisplayRows(self.combatScope,true)
+        lastEnabled=F:LastEnabledCombatIndex(data)
         local canReorder=not self.combatDispelsOnly and (self.combatSearch.query or "")=="" and #data>3
         local showEdgeArrows=canReorder and #data>10
         for index=#rows+1,#data do createRow(index)end
-        local hasKeep=false
+        local hasKeep,hasDispel=false,false
         for index,row in ipairs(rows)do
             local value=data[index];row.data=value;row:SetShown(value~=nil and index>3)
             local capture=self.combatKeyCapture
@@ -666,8 +691,16 @@ function F:CreateCombatPage(panel,page)
                 local canEnable=group and group.learned and not InCombatLockdown()
                 local editable=canEnable and frame.enabled
                 row.configured:SetShown(group~=nil and group.itemPlaceholder==true)
-                row.number:SetText(value.position)
+                row.number:SetText(index>3 and index-3 or "")
                 row.label:SetText(group and(group.name..(group.pet and " (pet)"or ""))or(value.modifier:upper().." - assign an ability below"))
+                local effects=group and group.effects
+                local dispel=index>3 and effects and (effects.cleanse or effects.purge)
+                hasDispel=hasDispel or not not dispel
+
+                local autoCure=value.scope=="self" and group and group.curePriority and not group.baseKey and not group.buff
+                row.dispelReminders:SetShown(not not dispel)
+                row.dispelReminders:SetChecked(dispel and frame.dispelReminders~=false)
+                row.dispelReminders:SetEnabled(canEnable==true and dispel and (editable or autoCure) or false)
                 row.label:SetWidth(spellHeading:GetWidth())
                 F:ResizeRowNameTooltip(row.label)
                 if group and group.itemPlaceholder then F:CenterItemPlaceholder(row,nameX,showEdgeArrows and row.top or row.up) end
@@ -682,24 +715,24 @@ function F:CreateCombatPage(panel,page)
                 local alwaysOutOfCombat=F:CombatModifierInBuffMode(group,binding)
                 local supportsOutOfCombat=F:CombatSupportsOutOfCombat(group)
                 row.alwaysOutOfCombat:SetShown(alwaysOutOfCombat)
-                row.outOfCombat:SetShown(group~=nil and not group.itemPlaceholder and not group.deadTarget and not alwaysOutOfCombat)
+                row.outOfCombat:SetShown(supportsOutOfCombat and not alwaysOutOfCombat)
                 row.outOfCombat:SetChecked(supportsOutOfCombat and frame.outOfCombat==true)
                 row.outOfCombat:SetEnabled(editable==true and supportsOutOfCombat)
-                row.outOfCombat:SetAlpha(supportsOutOfCombat and 1 or .45)
-                row.rank:SetShown(group~=nil and not group.itemPlaceholder);row.rank:SetEnabled(editable==true)
-                row.rankBadge:SetShown(group~=nil and not group.itemPlaceholder and index>3)
-                row.rankBadgeLabel:SetShown(group~=nil and not group.itemPlaceholder and index>3)
+                local ranked=group~=nil and group.hasRanks==true
+                row.rank:SetShown(ranked);row.rank:SetEnabled(editable==true and ranked)
+                row.rankBadge:SetShown(ranked and index>3)
                 row.rankBadge:SetChecked(frame and frame.showRankBadge==true)
-                row.rankBadge:SetEnabled(editable==true)
-                row.rank:SetSize(rankHeading:GetWidth(),26)
-                local rankLabel="Highest learned"
-                if group and frame.rankID then for _,rank in ipairs(group.ranks)do if rank.id==frame.rankID then rankLabel=rank.label end end end
-                row.rank:SetDefaultText(rankLabel)
+                row.rankBadge:SetEnabled(editable==true and ranked)
+                if ranked then
+                    local rankLabel="Highest"
+                    if frame.rankID then for _,rank in ipairs(group.ranks)do if rank.id==frame.rankID then rankLabel=rank.label end end end
+                    row.rank:SetDefaultText(rankLabel)
+                    if row.rank.GenerateMenu then row.rank:GenerateMenu()end
+                end
                 local canBind=showKeys and editable and F:CanBindCombatRow(group,value.scope)
                 row.keybind:SetShown(showKeys and group~=nil and not group.itemPlaceholder)
                 row.keybind:SetEnabled(canBind==true);row.keybind:SetAlpha(canBind and 1 or .35)
                 syncKeybindLabel(row)
-                if row.rank.GenerateMenu then row.rank:GenerateMenu()end
                 local keep=F:CombatStockEntry(group,value.scope,selectedRank)
                 row.keepEntry=keep
                 hasKeep=hasKeep or keep~=nil;row.keep:SetShown(keep~=nil);row.keep:SetEnabled(editable==true and keep~=nil);row.keep:SetChecked(keep and F:KeepsEntry(keep))
@@ -707,30 +740,32 @@ function F:CreateCombatPage(panel,page)
                 row.up:SetShown(movable);row.down:SetShown(movable)
                 row.top:SetShown(movable and showEdgeArrows);row.bottom:SetShown(movable and showEdgeArrows)
                 row.up:SetEnabled(editable==true and index>4);row.top:SetEnabled(editable==true and index>4)
-                row.down:SetEnabled(editable==true and index<#data);row.bottom:SetEnabled(editable==true and index<#data)
+                row.down:SetEnabled(editable==true and index<lastEnabled);row.bottom:SetEnabled(editable==true and index<lastEnabled)
                 for _,button in ipairs({row.top,row.up})do button:SetAlpha(editable and index>4 and 1 or .4)end
-                for _,button in ipairs({row.down,row.bottom})do button:SetAlpha(editable and index<#data and 1 or .4)end
+                for _,button in ipairs({row.down,row.bottom})do button:SetAlpha(editable and index<lastEnabled and 1 or .4)end
             end
         end
+        local catalogue=F.combatCatalogue or {}
         for _,entry in ipairs(clickGrid) do
             local assignment=F:CombatClickAssignment(self.combatScope,entry.modifier,entry.mouse)
+            local group=assignment and assignment.action=="spell" and catalogue[assignment.key]
             local label="Unassigned"
             if assignment then
                 if assignment.action=="target" then label="Target unit"
                 elseif assignment.action=="menu" then label="Open unit menu"
                 elseif assignment.action=="spell" then
-                    local group=F.combatCatalogue[assignment.key]
                     label=group and group.name or "Unavailable spell"
-                    if assignment.rankID and group then
-                        for _,rank in ipairs(group.ranks) do
-                            if rank.id==assignment.rankID then label=label.." - "..rank.label;break end
-                        end
-                    else label=label.." - Highest learned" end
+                    if group and group.hasRanks then
+                        if assignment.rankID then
+                            for _,rank in ipairs(group.ranks) do
+                                if rank.id==assignment.rankID then label=label.." - "..rank.label;break end
+                            end
+                        else label=label.." - Highest" end
+                    end
                 end
             end
             entry.cell:OverrideText(label)
             entry.cell:SetEnabled(not InCombatLockdown())
-            local group=assignment and assignment.action=="spell" and F.combatCatalogue[assignment.key]
             local spellID=assignment and assignment.rankID
             if group and not spellID then
                 for _,rank in ipairs(group.ranks) do if rank.learned then spellID=rank.id;break end end
@@ -738,7 +773,7 @@ function F:CreateCombatPage(panel,page)
             entry.icon:SetShown(group~=nil and spellID~=nil)
             if group and spellID then entry.icon:SetTexture(C_Spell.GetSpellTexture(spellID)) end
             local badge
-            if group and assignment.rankID and assignment.showRankBadge~=false then
+            if group and group.hasRanks and assignment.rankID and assignment.showRankBadge~=false then
                 for _,rank in ipairs(group.ranks) do
                     if rank.id==assignment.rankID then
                         badge=rank.label:match("[Rr]ank%s*(%d+)")
@@ -749,8 +784,9 @@ function F:CreateCombatPage(panel,page)
             entry.iconBadge:SetText(badge and ("R"..badge) or "")
             entry.iconBadge:SetShown(badge~=nil)
         end
-        keepHeading:SetShown(hasKeep);F:SizeOptionsContent(content,math.max(38,(#data-3)*38))
-        hasKeyColumn,hasKeepColumn=showKeys,hasKeep
+        keepHeading:SetShown(hasKeep);F:SizeOptionsContent(content,math.max(1,#data-3)*rowStep)
+        dispelHeading:SetShown(hasDispel)
+        hasKeyColumn,hasKeepColumn,hasDispelColumn=showKeys,hasKeep,hasDispel
         arrowCount=showEdgeArrows and 4 or (canReorder and 2 or 0)
         scroll:SetVerticalScroll(math.min(scroll:GetVerticalScroll(),math.max(0,content:GetHeight()-scroll:GetHeight())))
         self:LayoutCombatColumns()
