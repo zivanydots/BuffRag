@@ -485,7 +485,7 @@ local function setDispelLayers(button,state,alpha,brighten)
     button.texture:SetAlpha(brighten and strength*.5 or strength)
     local boost=brighten and strength/(2-alpha*strength) or 0
     if state.boost~=boost then
-        for _,layer in pairs(state.slots) do layer.texture:SetAlpha(boost) end
+        state.artContainer:SetAlpha(boost)
         state.boost=boost
     end
 end
@@ -494,7 +494,7 @@ end
 
 function F:SetDispelOpacity(button,alpha,locked,dim)
     local native=button.nativeDispel
-    if native and native.unit and native.slots then
+    if native and native.unit and native.artContainer then
         local useSlot=locked and not native.waterFallback
         setDispelLayers(button,native,alpha,useSlot and not dim)
         if useSlot then
@@ -508,8 +508,19 @@ function F:SetDispelOpacity(button,alpha,locked,dim)
     button.visual:SetAlpha((dim or not active) and alpha*.5 or alpha)
 end
 
-local function setNativeDispelSlot(state,button,key,filter,candidates)
-    local container=state.container
+local function dispelContainer(visual)
+    local container=CreateFrame('AuraContainer',nil,visual,'CustomAuraContainerTemplate')
+    container:Hide()
+    container:SetPoint('CENTER',visual,'CENTER')
+    container:SetSize(1,1)
+    container:SetMouseClickEnabled(false)
+    container:SetMouseMotionEnabled(false)
+    return container
+end
+
+
+
+local function setNativeDispelSlot(state,button,container,key,filter,candidates)
     if state.slots[key] then
         container:SetAuraSlotFilterString(key,filter)
         container:SetAuraSlotCandidateFilters(key,candidates)
@@ -525,16 +536,20 @@ local function setNativeDispelSlot(state,button,key,filter,candidates)
             frame:SetSize(13,13)
             frame:SetMouseClickEnabled(false)
             frame:SetMouseMotionEnabled(false)
-
             frame:SetFrameLevel(button.visual:GetFrameLevel())
-            local art=frame:CreateTexture(nil,'ARTWORK',nil,1)
-            art:SetAllPoints(button.texture)
-            local layer={texture=art}
-            if button.portraitMaskAtlas then
-                layer.mask=frame:CreateMaskTexture(nil,'OVERLAY')
-                layer.mask:SetAllPoints(art)
-                art:AddMaskTexture(layer.mask)
-                F:CropPortraitModifierArtwork(layer)
+            if container==state.artContainer then
+
+                local art=frame:CreateTexture(nil,'ARTWORK',nil,1)
+                art:SetAllPoints(button.texture)
+                art:SetTexture(button.texture:GetTexture())
+                if button.portraitMaskAtlas then
+                    local mask=frame:CreateMaskTexture(nil,'OVERLAY')
+                    mask:SetAllPoints(art)
+                    mask:SetAtlas(button.portraitMaskAtlas)
+                    art:AddMaskTexture(mask)
+                    F:CropPortraitModifierArtwork({texture=art})
+                end
+                return
             end
             local icon=frame:CreateTexture(nil,'OVERLAY')
             icon:SetAllPoints()
@@ -547,20 +562,29 @@ local function setNativeDispelSlot(state,button,key,filter,candidates)
             else
                 frame:AddDispelTypeTexture(icon,{style=styles.Icon,showWhenHelpful=true})
             end
-            state.slots[key]=layer
         end,
     })
+    state.slots[key]=true
+end
+
+
+
+local function configureDispelSlots(state,button,kind,filter,candidates,artwork)
+    local old=state.activeArt[kind]
+    local key=candidates and (kind..':'..artwork)
+    if old and old~=key then state.artContainer:SetAuraSlotEnabled(old,false) end
+    if candidates then
+        setNativeDispelSlot(state,button,state.container,kind,filter,candidates)
+        setNativeDispelSlot(state,button,state.artContainer,key,filter,candidates)
+    elseif old then
+        state.container:SetAuraSlotEnabled(kind,false)
+    end
+    state.activeArt[kind]=key
 end
 
 local function prepareDispelArtwork(state,button)
 
-    for _,layer in pairs(state.slots) do
-        layer.texture:SetTexture(button.texture:GetTexture())
-        if layer.mask then layer.mask:SetAtlas(button.portraitMaskAtlas) end
-    end
-
     local alpha=F.db.combatOpacity/100
-    state.boost=nil
     setDispelLayers(button,state,alpha,true)
     button.visual:SetAlpha(alpha)
 end
@@ -589,6 +613,8 @@ function F:PrepareNativeDispel(button,combatOnly)
         if state and state.unit then
             state.container:SetEnabled(false)
             state.container:Hide()
+            state.artContainer:SetEnabled(false)
+            state.artContainer:Hide()
             state.unit=nil
         end
         return
@@ -596,55 +622,49 @@ function F:PrepareNativeDispel(button,combatOnly)
     local filter
     if button.customItem then filter=friendly and 'HARMFUL|DISPELLABLE' or 'HELPFUL|DISPELLABLE'
     else filter=friendly and 'HARMFUL|RAID' or 'HELPFUL|RAID_PLAYER_DISPELLABLE' end
-    local sameFilters=state and state.filter==filter and sameDispelTypes(state.types,types)
     if state and state.error then return end
-    if state and state.unit==unit and sameFilters then
+    local artwork=tostring(button.texture:GetTexture())..':'..(button.portraitMaskAtlas or '')
+    local sameSlots=state and state.artwork==artwork and state.filter==filter and sameDispelTypes(state.types,types)
+    if sameSlots and state.unit==unit then
         prepareDispelArtwork(state,button)
         return
     end
     local styles=Enum and Enum.CustomAuraButtonDispelTypeTextureStyle
     local sort=AuraContainerSortMethod and AuraContainerSortMethod.UnitFrameDebuff
-    state=state or {slots={}}
+    state=state or {slots={},activeArt={}}
     button.nativeDispel=state
     if not styles or styles.Icon==nil or sort==nil then
         state.error='API unavailable'
         return
     end
     local ok=pcall(function()
-        local container=state.container
-        if not container then
-            container=CreateFrame('AuraContainer',nil,button.visual,'CustomAuraContainerTemplate')
-            state.container=container
-            container:Hide()
-            container:SetPoint('CENTER',button.visual,'CENTER')
-            container:SetSize(1,1)
-            container:SetMouseClickEnabled(false)
-            container:SetMouseMotionEnabled(false)
+        if not state.container then
+            state.container=dispelContainer(button.visual)
+            state.artContainer=dispelContainer(button.visual)
         end
-        if not sameFilters then
+        if not sameSlots then
             local named={}
             for _,style in ipairs(dispelStyles) do
                 local kind=style[1]
                 if kind~='Enrage' and types[kind] then named[kind]=true end
             end
-            if next(named) then
-                setNativeDispelSlot(state,button,'dispel',filter,{includeDispelTypes=named})
-            elseif state.slots.dispel then container:SetAuraSlotEnabled('dispel',false) end
-            if not friendly and types.Enrage then
-                setNativeDispelSlot(state,button,'enrage',filter,{
-                    excludeDispelTypes={Magic=true,Curse=true,Disease=true,Poison=true,Bleed=true},
-                })
-            elseif state.slots.enrage then container:SetAuraSlotEnabled('enrage',false) end
+            configureDispelSlots(state,button,'dispel',filter,next(named) and {includeDispelTypes=named},artwork)
+            configureDispelSlots(state,button,'enrage',filter,not friendly and types.Enrage and {
+                excludeDispelTypes={Magic=true,Curse=true,Disease=true,Poison=true,Bleed=true},
+            },artwork)
         end
         prepareDispelArtwork(state,button)
-        container:SetUnit(unit)
-        container:SetEnabled(true)
-        container:Show()
+        for _,container in ipairs({state.container,state.artContainer}) do
+            container:SetUnit(unit)
+            container:SetEnabled(true)
+            container:Show()
+        end
     end)
     if ok then
-        state.unit,state.types,state.filter=unit,self:CopySettings(types),filter
+        state.unit,state.types,state.filter,state.artwork=unit,self:CopySettings(types),filter,artwork
     else
         if state.container then state.container:Hide() end
+        if state.artContainer then state.artContainer:Hide() end
         state.unit=nil
         state.error='setup failed'
     end
