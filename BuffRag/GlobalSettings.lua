@@ -125,7 +125,7 @@ function F:CreateGlobalSettings(panel)
         castTimeExample:SetAlpha(castTimeAvailable() and F.db.combatCastTimeFeedback and 1 or .45)
     end
     slider(combat,"Combat icon opacity","combatOpacity",0,100,5,-265,combatEnabled)
-    text(combat,"Adjust combat icon brightness. Out-of-range icons use half this opacity.",0,-288)
+    text(combat,"Out-of-range icons and dispels with nothing to remove use half this opacity.",0,-288)
 
     local function drEnabled() return F.db.drEnabled end
     check(dr,"BuffRagEnableDR","drEnabled","Enable diminishing returns (DR) tracking",

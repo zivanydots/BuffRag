@@ -204,7 +204,7 @@ function F:CreateItemBuffEditor(panel)
     end
     local categoryHint=self:AddOptionsText(editor,'',12,-248,436)
     local reminders=CreateFrame('CheckButton',nil,combatOptions,'UICheckButtonTemplate')
-    reminders:SetSize(21,21);reminders:SetPoint('TOPLEFT',10,-267);reminders.text:SetText('Dispel reminders (symbols and Post-combat)')
+    reminders:SetSize(21,21);reminders:SetPoint('TOPLEFT',10,-267);reminders.text:SetText('Dispel reminders (dimming, symbols and Post-combat)')
     reminders:SetScript('OnClick',function()
         local entry=F:FindCustomItem(editor.itemID);if not entry or InCombatLockdown()then return end
         entry.dispelReminders=reminders:GetChecked();F:Refresh()

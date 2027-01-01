@@ -1,6 +1,6 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.71"
+F.version = "0.2.72"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
@@ -663,7 +663,6 @@ function F:UpdateRange(fromRefresh)
         end
         button.wrongCreatureType=wrongType
         if button.customItem then self:UpdateCustomItemVisual(button) end
-        button.visual:SetAlpha((combat and button.combatOnly and opacity or 1)*((out or wrongType) and .5 or 1))
         if button.isModifierPreview and button.sourceSquare then
             button.activeCastGUID=button.sourceSquare.activeCastGUID
             button.activeChannel=button.sourceSquare.activeChannel
@@ -672,6 +671,16 @@ function F:UpdateRange(fromRefresh)
         self:UpdateCombatCooldown(button)
         if button.trinkLuffa then self:UpdateLuffaGlow(button) end
         self:UpdateDispelReminder(button)
+        local combatIcon=combat and button.combatOnly
+        local alpha=combatIcon and opacity or 1
+        if out or wrongType then
+            button.visual:SetAlpha(alpha*.5)
+        elseif combatIcon and alpha>0 and button.dispelReminders~=false and button.effects
+            and (button.effects.cleanse or button.effects.purge) then
+            self:SetDispelOpacity(button,alpha,locked)
+        else
+            button.visual:SetAlpha(alpha)
+        end
         if not locked and not button.isModifierPreview and not button.isQueueButton then
             local actionType=out and "" or (button:GetAttribute("buff-action") or "")
             if button:GetAttribute("type1")~=actionType then button:SetAttribute("type1",actionType) end

@@ -36,7 +36,7 @@ function F:CreateCombatPage(panel,page)
         cards[index]=card
     end
     local _,dispelRule=self:AddOptionsHeading(overview,"Dispel overlays",0,-210,620)
-    local dispelHelp=self:AddOptionsText(overview,"Dispels configured in Combat Mode show an overlay when they can remove a matching effect. The symbol identifies the effect you can remove.",0,-237,620)
+    local dispelHelp=self:AddOptionsText(overview,"In combat, dispel icons dim when there is nothing to remove or the target is out of range. The symbol shows what you can remove.",0,-237,620)
     local hunter=CreateFrame("Frame",nil,overview)
     hunter:SetPoint("TOPLEFT",0,-352);hunter:SetSize(550,39)
     self:AddOptionsHeadingText(hunter,"Enrage (Hunter only)",42,0)
@@ -437,7 +437,7 @@ function F:CreateCombatPage(panel,page)
             end
             if data.group.effects and(data.group.effects.cleanse or data.group.effects.purge)then
                 local create=root.CreateCheckbox or root.CreateRadio
-                create(root,'Dispel reminders (symbols and Post-combat)',function()return data.frame.dispelReminders~=false end,function()data.frame.dispelReminders=data.frame.dispelReminders==false;F:Refresh()end)
+                create(root,'Dispel reminders (dimming, symbols and Post-combat)',function()return data.frame.dispelReminders~=false end,function()data.frame.dispelReminders=data.frame.dispelReminders==false;F:Refresh()end)
             end
         end)
         row.keybind=CreateFrame("Button",nil,row,"UIPanelButtonTemplate")

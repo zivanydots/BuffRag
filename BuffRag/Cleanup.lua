@@ -478,6 +478,35 @@ function F:UpdateDispelReminder(button,prepareOnly)
     if effects.cleanse or effects.purge or button.dispelSymbols then self:PaintDispelTypes(button,matches,types,snapshot,unit) end
 end
 
+
+
+local function setMarkerOpacity(visual,marker,alpha)
+    local shown=marker:IsShown()
+    if visual.SetAlphaFromBoolean then
+        visual:SetAlphaFromBoolean(shown,alpha,alpha*.5)
+    elseif C_CurveUtil and C_CurveUtil.EvaluateColorValueFromBoolean then
+        visual:SetAlpha(C_CurveUtil.EvaluateColorValueFromBoolean(shown,alpha,alpha*.5))
+    else
+        visual:SetAlpha(public(shown) and shown==false and alpha*.5 or alpha)
+    end
+end
+
+function F:SetDispelOpacity(button,alpha,locked)
+    local native=button.nativeDispel
+    if locked and native and native.unit and not native.waterFallback then
+
+        local marker=native.slots and native.slots[native.types.Enrage and 'enrage' or 'dispel']
+        if marker and pcall(setMarkerOpacity,button.visual,marker,alpha) then return end
+    elseif button.paintedDispelTypes and button.paintedDispelSnapshot then
+
+
+        if self:MatchingDispel(button.paintedDispelTypes,button.paintedDispelSnapshot)==false then
+            alpha=alpha*.5
+        end
+    end
+    button.visual:SetAlpha(alpha)
+end
+
 local function setNativeDispelSlot(state,button,key,filter,candidates)
     local container=state.container
     if state.slots[key] then
@@ -506,9 +535,9 @@ local function setNativeDispelSlot(state,button,key,filter,candidates)
             else
                 frame:AddDispelTypeTexture(icon,{style=styles.Icon,showWhenHelpful=true})
             end
+            state.slots[key]=icon
         end,
     })
-    state.slots[key]=true
 end
 
 local function sameDispelTypes(first,second)
