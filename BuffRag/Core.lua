@@ -1,6 +1,6 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.72"
+F.version = "0.2.73"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
@@ -673,13 +673,11 @@ function F:UpdateRange(fromRefresh)
         self:UpdateDispelReminder(button)
         local combatIcon=combat and button.combatOnly
         local alpha=combatIcon and opacity or 1
-        if out or wrongType then
-            button.visual:SetAlpha(alpha*.5)
-        elseif combatIcon and alpha>0 and button.dispelReminders~=false and button.effects
+        if combatIcon and alpha>0 and button.dispelReminders~=false and button.effects
             and (button.effects.cleanse or button.effects.purge) then
-            self:SetDispelOpacity(button,alpha,locked)
+            self:SetDispelOpacity(button,alpha,locked,out or wrongType)
         else
-            button.visual:SetAlpha(alpha)
+            button.visual:SetAlpha((out or wrongType) and alpha*.5 or alpha)
         end
         if not locked and not button.isModifierPreview and not button.isQueueButton then
             local actionType=out and "" or (button:GetAttribute("buff-action") or "")

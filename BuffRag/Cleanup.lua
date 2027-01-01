@@ -480,31 +480,32 @@ end
 
 
 
-local function setMarkerOpacity(visual,marker,alpha)
-    local shown=marker:IsShown()
-    if visual.SetAlphaFromBoolean then
-        visual:SetAlphaFromBoolean(shown,alpha,alpha*.5)
-    elseif C_CurveUtil and C_CurveUtil.EvaluateColorValueFromBoolean then
-        visual:SetAlpha(C_CurveUtil.EvaluateColorValueFromBoolean(shown,alpha,alpha*.5))
-    else
-        visual:SetAlpha(public(shown) and shown==false and alpha*.5 or alpha)
+local function setDispelLayers(button,state,alpha,brighten)
+    local strength=button.customItem and button.itemMissing and .4 or 1
+    button.texture:SetAlpha(brighten and strength*.5 or strength)
+    local boost=brighten and strength/(2-alpha*strength) or 0
+    if state.boost~=boost then
+        for _,layer in pairs(state.slots) do layer.texture:SetAlpha(boost) end
+        state.boost=boost
     end
 end
 
-function F:SetDispelOpacity(button,alpha,locked)
+
+
+function F:SetDispelOpacity(button,alpha,locked,dim)
     local native=button.nativeDispel
-    if locked and native and native.unit and not native.waterFallback then
-
-        local marker=native.slots and native.slots[native.types.Enrage and 'enrage' or 'dispel']
-        if marker and pcall(setMarkerOpacity,button.visual,marker,alpha) then return end
-    elseif button.paintedDispelTypes and button.paintedDispelSnapshot then
-
-
-        if self:MatchingDispel(button.paintedDispelTypes,button.paintedDispelSnapshot)==false then
-            alpha=alpha*.5
+    if native and native.unit and native.slots then
+        local useSlot=locked and not native.waterFallback
+        setDispelLayers(button,native,alpha,useSlot and not dim)
+        if useSlot then
+            button.visual:SetAlpha(dim and alpha*.5 or alpha)
+            return
         end
     end
-    button.visual:SetAlpha(alpha)
+
+    local types,snapshot=button.paintedDispelTypes,button.paintedDispelSnapshot
+    local active=not types or (snapshot and self:MatchingDispel(types,snapshot))
+    button.visual:SetAlpha((dim or not active) and alpha*.5 or alpha)
 end
 
 local function setNativeDispelSlot(state,button,key,filter,candidates)
@@ -524,6 +525,17 @@ local function setNativeDispelSlot(state,button,key,filter,candidates)
             frame:SetSize(13,13)
             frame:SetMouseClickEnabled(false)
             frame:SetMouseMotionEnabled(false)
+
+            frame:SetFrameLevel(button.visual:GetFrameLevel())
+            local art=frame:CreateTexture(nil,'ARTWORK',nil,1)
+            art:SetAllPoints(button.texture)
+            local layer={texture=art}
+            if button.portraitMaskAtlas then
+                layer.mask=frame:CreateMaskTexture(nil,'OVERLAY')
+                layer.mask:SetAllPoints(art)
+                art:AddMaskTexture(layer.mask)
+                F:CropPortraitModifierArtwork(layer)
+            end
             local icon=frame:CreateTexture(nil,'OVERLAY')
             icon:SetAllPoints()
             if key=='enrage' then
@@ -535,9 +547,22 @@ local function setNativeDispelSlot(state,button,key,filter,candidates)
             else
                 frame:AddDispelTypeTexture(icon,{style=styles.Icon,showWhenHelpful=true})
             end
-            state.slots[key]=icon
+            state.slots[key]=layer
         end,
     })
+end
+
+local function prepareDispelArtwork(state,button)
+
+    for _,layer in pairs(state.slots) do
+        layer.texture:SetTexture(button.texture:GetTexture())
+        if layer.mask then layer.mask:SetAtlas(button.portraitMaskAtlas) end
+    end
+
+    local alpha=F.db.combatOpacity/100
+    state.boost=nil
+    setDispelLayers(button,state,alpha,true)
+    button.visual:SetAlpha(alpha)
 end
 
 local function sameDispelTypes(first,second)
@@ -572,7 +597,11 @@ function F:PrepareNativeDispel(button,combatOnly)
     if button.customItem then filter=friendly and 'HARMFUL|DISPELLABLE' or 'HELPFUL|DISPELLABLE'
     else filter=friendly and 'HARMFUL|RAID' or 'HELPFUL|RAID_PLAYER_DISPELLABLE' end
     local sameFilters=state and state.filter==filter and sameDispelTypes(state.types,types)
-    if state and (state.error or (state.unit==unit and sameFilters)) then return end
+    if state and state.error then return end
+    if state and state.unit==unit and sameFilters then
+        prepareDispelArtwork(state,button)
+        return
+    end
     local styles=Enum and Enum.CustomAuraButtonDispelTypeTextureStyle
     local sort=AuraContainerSortMethod and AuraContainerSortMethod.UnitFrameDebuff
     state=state or {slots={}}
@@ -607,6 +636,7 @@ function F:PrepareNativeDispel(button,combatOnly)
                 })
             elseif state.slots.enrage then container:SetAuraSlotEnabled('enrage',false) end
         end
+        prepareDispelArtwork(state,button)
         container:SetUnit(unit)
         container:SetEnabled(true)
         container:Show()
