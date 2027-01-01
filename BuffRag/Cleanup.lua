@@ -237,6 +237,55 @@ function F:MatchingDispel(types,snapshot)
     for kind in pairs(types or {})do if snapshot.types[kind]then return true end end
     if snapshot.complete then return false end
 end
+
+local function availablePetCure(self,group,id)
+
+    self:RememberRefreshUnit('pet')
+    local state=self.refreshUnits.pet
+    if not state or state.dead~=false then return end
+    for _,rank in ipairs(group.ranks) do
+        if rank.id==id and rank.available and self:PetSpellSlotMatches({
+            petSlot=rank.petSlot,petBank=rank.petBank,buffSpellID=id}) then
+            return rank
+        end
+    end
+end
+
+
+
+function F:AddSelfCures(candidates)
+    local groups=self.selfCureGroups
+    if not groups or #groups==0 or InCombatLockdown() then return end
+    local snapshot=self:DispelSnapshot('player','HARMFUL')
+    if not next(snapshot.types) then return end
+    local needed={}
+    for kind in pairs(snapshot.types) do needed[kind]=true end
+    for _,candidate in ipairs(candidates) do
+        if candidate.spellID and not candidate.itemID and not candidate.combatModifier
+            and candidate.effects and candidate.effects.cleanse then
+            for kind in pairs(candidate.effects.cleanse) do needed[kind]=nil end
+        end
+    end
+    for index,group in ipairs(groups) do
+        if not next(needed) then break end
+        local frame=self:CombatFrameSettings(group.key,'self')
+        local id=frame and frame.dispelReminders~=false and self:CombatChosenRank(group,'self',true)
+        local effects=id and self:ActionMetadata(id)
+        for kind in pairs(effects and effects.cleanse or {}) do
+            if needed[kind] then
+                local petRank=group.pet and availablePetCure(self,group,id)
+                if group.pet and not petRank then break end
+                candidates[#candidates+1]={key=group.key,name=group.name,spellID=id,unit='player',
+                    combatOnly=true,outOfCombat=true,combatPosition=index,profile='self',
+                    pet=group.pet,petSlot=petRank and petRank.petSlot,petBank=petRank and petRank.petBank,
+                    effects=effects,action=self:CombatSpellAction(group,'player',id,'self')}
+                for covered in pairs(effects.cleanse) do needed[covered]=nil end
+                break
+            end
+        end
+    end
+end
+
 function F:CleanupCandidates(unit,candidates)
     if InCombatLockdown() then return nil end
     local friend=read(UnitIsFriend,'player',unit)

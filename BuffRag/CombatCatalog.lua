@@ -74,8 +74,12 @@ for _,id in ipairs({
     18093,23759,23760,23761,23762,
     16870,22845,
 }) do nonCastable[id]=true end
-local combatTargetOverrides={SHAMAN={[16166]='self'},PALADIN={[4987]='friendly',[1310994]='enemy'},
+local combatTargetOverrides={SHAMAN={[16166]='self'},
+    PALADIN={[1310994]='enemy'},
     DRUID={[24858]='self',[29166]='friendly'}}
+
+local basicCure={[1152]=true,[528]=true,[8946]=true}
+local racialCure={[20594]=true,[1299026]=true}
 
 
 local warlockRules={}
@@ -150,7 +154,13 @@ function F:DiscoverCombatSpells(perf)
         return
     end
     if self.perfRecording then self:NotePerfCacheRebuild("combatBook",perf,not self.combatCatalogue) end
-    local groups,byName={},{}
+    local groups,curePriority={},{}
+
+
+    for _,id in ipairs(self.combatSpellIDs[self.class] or {}) do
+        local effects=self.actionEffects[id]
+        if effects and effects.cleanse then curePriority[id]=basicCure[id] and 2 or 1 end
+    end
     local mortalStrikeTalent
     if self.class=="WARRIOR" then mortalStrikeTalent=mortalStrikeTalentLearned() end
     local function add(id,source,slot,bank,score,learned,pet,familyLabel,petSpell)
@@ -158,6 +168,8 @@ function F:DiscoverCombatSpells(perf)
         local classTargets=combatTargetOverrides[self.class]
         local rule=(classTargets and classTargets[id])or(self.class=='WARLOCK'and warlockRules[id])or(self.class=='HUNTER'and hunterRules[id])
         local effect=self:ActionMetadata(id)
+        if not pet and curePriority[id] then rule=effect.purge and 'both' or 'friendly' end
+        if not pet and racialCure[id] then rule='self' end
         if not pet and not rule and effect.dualHeal then rule='both' end
         if not pet and not rule and F.offensiveCombatSpells[id] then rule="enemy" end
         if pet then rule=petTriggers[id]and 'omit'or rule or (self.petTargetRules or {})[id]end
@@ -190,6 +202,10 @@ function F:DiscoverCombatSpells(perf)
             group={key=key,name=family and family.label or name,spellName=name,source=family,ranks={},rankSet={},
                 buff=family and (family.stockRows~=nil or self.spells[family.key]~=nil) or false}
             groups[key]=group
+        end
+        if effect.cleanse then
+            if pet and rule=='both' then group.curePriority=1
+            elseif not pet then group.curePriority=curePriority[id] or (racialCure[id] and 3) or group.curePriority end
         end
         if self.class=='HUNTER'and not pet and hunterRules[id]=='self'then group.ownerCommand=true end
         if pet then
@@ -261,7 +277,6 @@ function F:DiscoverCombatSpells(perf)
         local level=read(C_Spell.GetSpellLevelLearned,id)
         group.ranks[#group.ranks+1]={id=id,learned=learned,label=sub~="" and sub or ("Level "..(level or "—")),score=tonumber(sub:match("%d+")) or level or score or 0}
         if pet then local rank=group.ranks[#group.ranks];rank.available=available;rank.petSlot,rank.petBank=slot,bank end
-        byName[name]=group
     end
     for _,entry in ipairs(self.allClassCatalogues[self.class] or {})do
         if entry.kind~="items" then
@@ -304,6 +319,7 @@ function F:DiscoverCombatSpells(perf)
     for _,spell in ipairs(petSpells) do
         add(spell.id,nil,spell.slot,petBank,spell.slot,spell.learned,true,nil,spell)
     end
+    local selfCures={}
     for _,group in pairs(groups)do
         if group.enemyOnly then group.allowed={self=false,party=false,raid=false,target=true,focus=true} end
         group.allowed.targetFriendly=group.allowed.party==true
@@ -322,7 +338,17 @@ function F:DiscoverCombatSpells(perf)
             else group.allowed={self=false,party=true,raid=true,target=false,focus=false,targetFriendly=true,focusFriendly=true}end
         end
         table.sort(group.ranks,function(a,b)return a.score>b.score or (a.score==b.score and a.id>b.id)end)
+        if group.curePriority and group.allowed.self and group.learned and not group.deadTarget
+            and not group.buff and (not group.pet or group.available) then
+            selfCures[#selfCures+1]=group
+        end
     end
+
+    table.sort(selfCures,function(a,b)
+        if a.curePriority~=b.curePriority then return a.curePriority<b.curePriority end
+        return a.ranks[1].id<b.ranks[1].id
+    end)
+    self.selfCureGroups=selfCures
     for key in pairs(self.db.combatRows or {}) do
         local baseKey,rankID=key:match("^(.-)#rank:(%d+)$")
         local base=baseKey and groups[baseKey]

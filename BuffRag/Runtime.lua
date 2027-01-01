@@ -835,18 +835,32 @@ function F:UpdateGroupedSelfIcons()
         and "[combat] show; hide" or "show"
 
 
-    local reminder
-    if driver~="show" and self.luffaWater then
+    local previous=selfOverlay.reminderParents
+    local parents
+    if driver~="show" then
         for _,button in ipairs(selfOverlay.indicators.displayOrder or {}) do
-            if button.trinkLuffa then reminder=button;break end
+            local cure=button.buffSpellID and button.effects and button.effects.cleanse
+                and button.paintedDispelSnapshot and self:MatchingDispel(button.effects.cleanse,button.paintedDispelSnapshot)
+            if cure or (button.trinkLuffa and self.luffaWater) then
+                parents=parents or {}
+                local parent=button:GetParent()
+                if parent~=selfOverlay.iconMask then
+                    parents[button]=parent
+                    button:SetParent(selfOverlay.iconMask)
+                else
+                    parents[button]=previous and previous[button] or selfOverlay.indicators
+                end
+            end
         end
     end
-    local previous=selfOverlay.waterButton
-    if previous and previous~=reminder and previous:GetParent()==selfOverlay.iconMask then
-        previous:SetParent(selfOverlay.indicators)
+    if previous then
+        for button,parent in pairs(previous) do
+            if not (parents and parents[button]) and button:GetParent()==selfOverlay.iconMask then
+                button:SetParent(parent)
+            end
+        end
     end
-    if reminder and reminder:GetParent()~=selfOverlay.iconMask then reminder:SetParent(selfOverlay.iconMask) end
-    selfOverlay.waterButton=reminder
+    selfOverlay.reminderParents=parents
     if selfOverlay.groupVisibility~=driver then
         RegisterStateDriver(selfOverlay.indicators,"visibility",driver)
         selfOverlay.groupVisibility=driver
@@ -1001,7 +1015,8 @@ function F:Refresh(triggers)
         if not duel and not self.testUI and #combatCandidates>0 and UnitExists(unit) and UnitIsConnected(unit) then
             candidates=self:FrameOutOfCombatCandidates(unit,overlay.frameKind,combatCandidates,cleanup)
         elseif cleanup then candidates=cleanup end
-        if valid and frame==PlayerFrame and self.luffaWater then
+        if valid and frame==PlayerFrame then
+            self:AddSelfCures(candidates)
             local reminder=self:CarriedLuffaReminder()
             if reminder then table.insert(candidates,1,reminder) end
         end
