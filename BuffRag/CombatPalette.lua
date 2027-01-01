@@ -13,14 +13,235 @@ local function trinkConfigured(settings,id,slot)
 end
 local function legacyLuffaCapability()
     local cleanse={Bleed=true}
-    local swimming=C_Unit and C_Unit.IsSwimming and C_Unit.IsSwimming('player')
-    local submerged=C_Unit and C_Unit.IsSubmerged and C_Unit.IsSubmerged('player')
+    local swim=IsSwimming or (C_Unit and C_Unit.IsSwimming)
+    local dive=IsSubmerged or (C_Unit and C_Unit.IsSubmerged)
+    local swimming=swim and swim('player')
+    local submerged=dive and dive('player')
     if issecretvalue then
         if issecretvalue(swimming) then swimming=nil end
         if issecretvalue(submerged) then submerged=nil end
     end
     if swimming==true or submerged==true then cleanse.Poison,cleanse.Disease=true,true end
     return {cleanse=cleanse,label='Luffa'}
+end
+local function trinkCapability(item)
+    local api=_G.TrinkCleanse
+    if type(api)=='table' and type(api.Get)=='function' then
+        local ok,value=pcall(api.Get,item)
+        if ok and type(value)=='table' then return value end
+    elseif item==LUFFA_ID then
+
+        return legacyLuffaCapability()
+    end
+end
+
+local luffaEffects={
+    {'Bleed','a bleed','bleeds'},
+    {'Disease','a disease','diseases'},
+    {'Poison','a poison','poisons'},
+}
+local dryCleanse={Bleed=true}
+local wetCleanse={Bleed=true,Poison=true,Disease=true}
+
+
+
+local function carriedLuffa()
+    if not (trinkConfigured(TrinkDB,LUFFA_ID,13) or trinkConfigured(TrinkDB,LUFFA_ID,14)) then return false end
+    local ok,count=pcall(C_Item.GetItemCount,LUFFA_ID,false)
+    return ok and not (issecretvalue and issecretvalue(count)) and type(count)=='number' and count>0
+end
+
+
+local function luffaReadyAt()
+    local ok,start,duration,enabled=pcall(C_Item.GetItemCooldown,LUFFA_ID)
+    if not ok or (issecretvalue and (issecretvalue(start) or issecretvalue(duration)
+        or issecretvalue(enabled))) then return end
+    if (enabled~=1 and enabled~=true) or type(start)~='number' or type(duration)~='number' then return end
+    if start>0 and duration>2.5 then return start+duration end
+    return 0
+end
+
+
+
+function F:UpdateLuffaWater(preparing)
+    local state=self.luffaWater
+    if preparing then
+        local slot=self:TrinkLuffaSlot()
+        if not self.db.enabled or (not slot and not carriedLuffa()) then self.luffaWater=nil;return end
+        state=state or {allTypes=wetCleanse}
+        state.inBags=not slot
+        self.luffaWater=state
+    elseif not state then return end
+    local capability=trinkCapability(LUFFA_ID)
+    local types=capability and capability.cleanse
+    local wet=types and (types.Poison or types.Disease) or false
+    local readyAt=luffaReadyAt()
+    if readyAt~=nil or state.inBags then state.readyAt=readyAt end
+    local active=false
+
+
+    local remind=state.inBags and readyAt and readyAt<=GetTime()
+        or not state.inBags and (state.active or (state.readyAt or 0)>GetTime())
+    if types and not wet and remind then
+        local debuffs=self:DispelSnapshot('player','HARMFUL').types
+        active=debuffs.Poison==true or debuffs.Disease==true
+    end
+    local changed=state.active~=active or state.wet~=wet
+    state.active,state.wet=active,wet
+    state.cleanse=wet and wetCleanse or dryCleanse
+    if changed and not preparing and not InCombatLockdown() then
+        self:RequestRefresh('Luffa water reminder')
+    end
+end
+
+function F:PrepareLuffaIcon(button,linked)
+    button.trinkLuffa=linked
+    if not linked then
+        if not button.luffaGlow then return end
+        button.luffaPulse:Stop()
+        button.luffaGlow:Hide()
+        return
+    end
+    if button.luffaGlow then return end
+    local glow=button.visual:CreateTexture(nil,'OVERLAY')
+    glow:SetTexture('Interface\\Buttons\\UI-ActionButton-Border')
+    glow:SetPoint('TOPLEFT',button.visual,'TOPLEFT',-6,6)
+    glow:SetPoint('BOTTOMRIGHT',button.visual,'BOTTOMRIGHT',6,-6)
+    glow:SetBlendMode('ADD')
+    glow:SetVertexColor(.2,.65,1)
+    glow:Hide()
+    local pulse=glow:CreateAnimationGroup()
+    local alpha=pulse:CreateAnimation('Alpha')
+    alpha:SetFromAlpha(.28)
+    alpha:SetToAlpha(.92)
+    alpha:SetDuration(1.1)
+    alpha:SetSmoothing('IN_OUT')
+    pulse:SetLooping('BOUNCE')
+    button.luffaGlow,button.luffaPulse=glow,pulse
+end
+
+function F:UpdateLuffaGlow(button)
+    local glow,pulse=button.luffaGlow,button.luffaPulse
+    if self.luffaWater and self.luffaWater.active then
+        if not glow:IsShown() then glow:Show() end
+        if not pulse:IsPlaying() then pulse:Play() end
+    elseif glow:IsShown() then
+        pulse:Stop()
+        glow:Hide()
+    end
+end
+
+local function luffaHint(button)
+
+
+    local current=trinkCapability(LUFFA_ID)
+    local types=current and current.cleanse or button.effects and button.effects.cleanse
+    if type(types)~='table' then return 'Removes a bleed. In water, also removes diseases and poisons.' end
+    local snapshot=F:DispelSnapshot('player','HARMFUL')
+    local state=F.luffaWater
+    if state and state.active and not types.Poison and not types.Disease then
+        local poison,disease=snapshot.types.Poison,snapshot.types.Disease
+        if poison or disease then
+            local what=poison and disease and 'Poison and Disease' or poison and 'Poison' or 'Disease'
+            if state.inBags then
+                return 'Luffa is in your bags. Jump into water to remove '..what..' once equipped.'
+            end
+            local waiting=(state.readyAt or 0)>GetTime()
+            local bleed=not waiting and snapshot.types.Bleed and 'Left-click to remove a bleed now. ' or ''
+            return bleed..'Jump into water to remove '..what..(waiting and ' when Luffa is ready.' or '.')
+        end
+    end
+    local matches={}
+    for _,effect in ipairs(luffaEffects) do
+        local kind=effect[1]
+        if types[kind] and snapshot.types[kind] then matches[#matches+1]=effect end
+    end
+    if #matches==0 then
+        if snapshot.complete then return 'No removable debuffs.' end
+        if types.Disease and types.Poison then return 'Can remove bleeds, diseases and poisons.' end
+        return 'Can remove a bleed.'
+    end
+    if #matches==1 then return 'Left-click to remove '..matches[1][2]..'.' end
+    if #matches==2 then return 'Left-click to remove '..matches[1][3]..' and '..matches[2][3]..'.' end
+    return 'Left-click to remove bleeds, diseases and poisons.'
+end
+
+function F.UpdateLuffaTooltip(button)
+    GameTooltip:SetText(button.buffName,1,1,1)
+    GameTooltip:AddLine(luffaHint(button),1,.82,0,true)
+    GameTooltip:Show()
+end
+
+
+
+function F:CarriedLuffaReminder()
+    local state=self.luffaWater
+    if state and state.inBags and state.active then
+        return {key='trink:luffa',name=C_Item.GetItemNameByID(LUFFA_ID) or 'Luffa',
+            itemID=LUFFA_ID,unit='player',trinkLuffa=true,combatOnly=true,
+            outOfCombat=true,combatPosition=3.5,action={type=''}}
+    end
+end
+
+
+
+function F:PrepareCarriedLuffa(overlay,config)
+    if not (self.luffaWater and self.luffaWater.inBags) then return end
+    local marker=overlay.luffaMarker
+    if not marker then
+        marker=CreateFrame('Frame',nil,overlay.iconMask)
+        marker:Hide()
+        marker:EnableMouse(false)
+        marker:SetMouseMotionEnabled(true)
+        marker:SetFrameLevel(PlayerFrame:GetFrameLevel()+21)
+        marker.visual=marker
+        marker.texture=marker:CreateTexture(nil,'BACKGROUND')
+        marker.texture:SetAllPoints()
+        self:CreateIconOverlay(marker)
+        self:PrepareLuffaIcon(marker,true)
+        marker.UpdateTooltip=self.UpdateLuffaTooltip
+        marker:SetScript('OnEnter',function(owner)
+            GameTooltip:SetOwner(owner,'ANCHOR_RIGHT')
+            owner:UpdateTooltip()
+        end)
+        local function hideTooltip(owner)
+            if GameTooltip:GetOwner()==owner then GameTooltip:Hide() end
+        end
+        marker:SetScript('OnLeave',hideTooltip)
+        marker:SetScript('OnHide',hideTooltip)
+        overlay.luffaMarker=marker
+    end
+    marker.buffName=C_Item.GetItemNameByID(LUFFA_ID) or 'Luffa'
+    self:PaintIcon(marker,nil,LUFFA_ID)
+    local row=overlay.combatLayout
+    local edge=config.grow=='left' and 'RIGHT' or 'LEFT'
+    local dir=config.grow=='left' and -1 or 1
+    local count=#row.displayOrder
+    local wrap=config.wrap and config.wrap>0 and config.wrap or count+1
+    local above=config.wrapDirection=='above' or (not config.wrapDirection and config.placement=='top')
+    local pitch=config.size+self.db.spacing
+    local line=math.min(2,math.floor(count/wrap))
+    local col=line==2 and 0 or count%wrap
+    marker:ClearAllPoints()
+    marker:SetSize(config.size,config.size)
+    marker:SetPoint(edge,row,edge,dir*col*pitch,(above and 1 or -1)*(line*pitch-(row:GetHeight()-config.size)/2))
+end
+
+function F:UpdateCarriedLuffa(marker,combat)
+    local state=self.luffaWater
+    local active=combat and state and state.inBags and state.active and not self.testUI and not self.conflictPaused
+    if active then
+        local dead=UnitIsDeadOrGhost('player')
+        active=not (issecretvalue and issecretvalue(dead)) and not dead
+    end
+    if active then
+        if not marker:IsShown() then marker:Show() end
+        self:UpdateLuffaGlow(marker)
+    elseif marker:IsShown() then
+        marker.luffaPulse:Stop()
+        marker.luffaGlow:Hide()
+        marker:Hide()
+    end
 end
 function F:TrinkLuffaSlot()
     local settings=TrinkDB
@@ -38,16 +259,7 @@ function F:TrinkCleanseCandidates(unit,scope)
         local item=GetInventoryItemID('player',slot)
         if not (issecretvalue and issecretvalue(item)) and type(item)=='number'
             and trinkConfigured(TrinkDB,item,slot) then
-            local capability
-            local api=_G.TrinkCleanse
-            local hasAPI=type(api)=='table' and type(api.Get)=='function'
-            if hasAPI then
-                local ok,value=pcall(api.Get,item)
-                if ok and type(value)=='table' then capability=value end
-            end
-
-
-            if not hasAPI and item==LUFFA_ID then capability=legacyLuffaCapability() end
+            local capability=trinkCapability(item)
             local cleanse=type(capability)=='table' and type(capability.cleanse)=='table'
                 and next(capability.cleanse) and capability.cleanse or nil
             local control=type(capability)=='table' and capability.control==true
@@ -372,7 +584,10 @@ function F:FrameOutOfCombatCandidates(unit,kind,combatCandidates,cleanup,preview
         for _,candidate in ipairs(cleanup) do recoveryPositions[candidate.combatPosition]=true end
     end
     for _,candidate in ipairs(combatCandidates or self:BuildCombatCandidates(unit,kind,false,profile)) do
-        if candidate.showOutOfCombat and candidate.profile==profile and (candidate.allowDead==true)==(dead==true)
+
+
+        local waterHint=not previewProfile and candidate.trinkLuffa and self.luffaWater and self.luffaWater.active
+        if (candidate.showOutOfCombat or waterHint) and candidate.profile==profile and (candidate.allowDead==true)==(dead==true)
             and not (recoveryPositions and recoveryPositions[candidate.combatPosition]) then
             local allowed=candidate.creatureTargets
             local kind

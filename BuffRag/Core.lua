@@ -1,6 +1,6 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.69"
+F.version = "0.2.70"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
@@ -633,6 +633,7 @@ function F:RangeStatus(unit, spellID, itemID)
 end
 function F:UpdateRange(fromRefresh)
     if not self.db then return end
+    if not fromRefresh and self.luffaWater then self:UpdateLuffaWater() end
     local locked=InCombatLockdown()
     local combat=locked or self:IsDuelCombat()
     local perf=self.perfRecording and not fromRefresh and self:BeginPerfRange()
@@ -669,6 +670,7 @@ function F:UpdateRange(fromRefresh)
             button.castFeedbackIDs=button.sourceSquare.castFeedbackIDs
         end
         self:UpdateCombatCooldown(button)
+        if button.trinkLuffa then self:UpdateLuffaGlow(button) end
         self:UpdateDispelReminder(button)
         if not locked and not button.isModifierPreview and not button.isQueueButton then
             local actionType=out and "" or (button:GetAttribute("buff-action") or "")
@@ -676,6 +678,7 @@ function F:UpdateRange(fromRefresh)
         end
     end
     for _, overlay in pairs(self.overlays) do
+        if overlay.luffaMarker then self:UpdateCarriedLuffa(overlay.luffaMarker,combat) end
         if overlay.iconMask:IsShown() then
             for _,button in ipairs(overlay.indicators.squares) do updateVisual(button) end
             updateVisual(overlay.queueButton)
@@ -754,6 +757,10 @@ function F:EnsureIndicators(frame,indicators,needed)
         square:SetScript("OnEnter", function(button)
             if not button.buffName then return end
             GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+            if button.UpdateTooltip then
+                button:UpdateTooltip()
+                return
+            end
             GameTooltip:SetText(button.buffName, 1, 1, 1)
             if not button.combatOnly and button.rankBadge then
                 GameTooltip:AddLine("Rank "..button.rankBadge.." selected for this player's level.",1,.82,0)

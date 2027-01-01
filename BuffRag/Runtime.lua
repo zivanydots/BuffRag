@@ -833,6 +833,20 @@ function F:UpdateGroupedSelfIcons()
 
     local driver=inGroup and mode=="group" and groupSelfVisible
         and "[combat] show; hide" or "show"
+
+
+    local reminder
+    if driver~="show" and self.luffaWater then
+        for _,button in ipairs(selfOverlay.indicators.displayOrder or {}) do
+            if button.trinkLuffa then reminder=button;break end
+        end
+    end
+    local previous=selfOverlay.waterButton
+    if previous and previous~=reminder and previous:GetParent()==selfOverlay.iconMask then
+        previous:SetParent(selfOverlay.indicators)
+    end
+    if reminder and reminder:GetParent()~=selfOverlay.iconMask then reminder:SetParent(selfOverlay.iconMask) end
+    selfOverlay.waterButton=reminder
     if selfOverlay.groupVisibility~=driver then
         RegisterStateDriver(selfOverlay.indicators,"visibility",driver)
         selfOverlay.groupVisibility=driver
@@ -917,6 +931,7 @@ function F:Refresh(triggers)
         return
     end
     if perf then self:MarkPerfRefresh(perf,"setup") end
+    self:UpdateLuffaWater(true)
     self:BuildSpellCache(perf)
     if self.db.keepCreated.manaGem then migrateGemStock(self,self.db) end
     if perf then self:MarkPerfRefresh(perf,"spellbook") end
@@ -986,6 +1001,10 @@ function F:Refresh(triggers)
         if not duel and not self.testUI and #combatCandidates>0 and UnitExists(unit) and UnitIsConnected(unit) then
             candidates=self:FrameOutOfCombatCandidates(unit,overlay.frameKind,combatCandidates,cleanup)
         elseif cleanup then candidates=cleanup end
+        if valid and frame==PlayerFrame and self.luffaWater then
+            local reminder=self:CarriedLuffaReminder()
+            if reminder then table.insert(candidates,1,reminder) end
+        end
         if not cleanup and valid then
             for _,candidate in ipairs(self:BuildCandidates(unit,(overlay.frameKind=="target"or overlay.frameKind=="focus")and overlay.frameKind or nil)) do
                 candidates[#candidates+1]=candidate
@@ -1026,6 +1045,13 @@ function F:Refresh(triggers)
         self:EnsureIndicators(frame,overlay.indicators,math.max(self:IndicatorCapacity(),#candidates))
         for index,candidate in ipairs(candidates) do
             local square=overlay.indicators.squares[index]
+
+            if square.trinkLuffa~=candidate.trinkLuffa then self:PrepareLuffaIcon(square,candidate.trinkLuffa) end
+            local tooltip=candidate.trinkLuffa and self.UpdateLuffaTooltip or nil
+            if square.UpdateTooltip~=tooltip then
+                if GameTooltip:GetOwner()==square then GameTooltip:Hide() end
+                square.UpdateTooltip=tooltip
+            end
             square.buffKey,square.buffName,square.buffUnit=candidate.key,candidate.name,candidate.unit
             square.buffSpellID=candidate.spellID
             square.combatOnly=candidate.combatOnly==true
@@ -1056,7 +1082,7 @@ function F:Refresh(triggers)
             square.onDemand=candidate.creation and not candidate.stockOnly
             square.missingSlash:Hide()
             square:SetAttribute("unit",candidate.unit)
-            self:PrepareCastFeedback(square,candidate,self.db.combatClicks and square.combatOnly)
+            self:PrepareCastFeedback(square,candidate,self.db.combatClicks and square.combatOnly and candidate.action.type~="")
             square:SetAttribute("combat-clicks",(self.db.combatClicks or candidate.trinkCleanse or candidate.trinkLuffa)
                 and square.combatOnly and not square.cleanupOnly and not square.outOfCombat)
             square:SetAttribute("combat-alpha",self.db.combatOpacity/100)
@@ -1272,6 +1298,11 @@ function F:Refresh(triggers)
         end
         for index=#candidates+1,#overlay.indicators.squares do
             local square=overlay.indicators.squares[index]
+            if square.trinkLuffa then
+                self:PrepareLuffaIcon(square,nil)
+                square.UpdateTooltip=nil
+                if GameTooltip:GetOwner()==square then GameTooltip:Hide() end
+            end
             if square.nativeDispel and square.nativeDispel.unit then self:PrepareNativeDispel(square,false) end
             if square.paletteVisibility~="hide" then
                 self:SetAction(square,"",nil); square:SetAttribute("buff-action",""); square:SetAttribute("combat-clicks",false)
@@ -1509,6 +1540,7 @@ function F:Refresh(triggers)
         else
             self:PositionIconRow(overlay.combatModifierAnchor,frame,combatConfig)
         end
+        if frame==PlayerFrame then self:PrepareCarriedLuffa(overlay,combatConfig) end
         if perf then self:MarkPerfRefresh(perf,"layout") end
     end
     self:UpdateGroupedSelfIcons()

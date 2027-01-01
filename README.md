@@ -75,7 +75,12 @@ Click **Enable Combat Mode** in the overview or under **Global Settings → Comb
 
 Combat Mode also works in duels. An attackable duel opponent uses the Enemy profile for Target and Focus.
 
-If the separate Trink addon is enabled, an equipped on-use trinket with a supported self cleanse or control break gets a manual icon beside your self frame. Trink must have the trinket in an enabled rule or a saved default. Buff Rag prepares the icon before combat, even when its Combat Mode is off. Typed cleanses appear after combat when a matching debuff remains; control breakers stay available as manual buttons. Luffa cleanses Bleed anywhere, plus Poison and Disease while swimming or submerged. Neither addon activates a trinket automatically.
+If the separate Trink addon is enabled, an equipped on-use trinket with a supported self cleanse or control break gets a manual icon beside your self frame. Trink must have the trinket in an enabled rule or a saved default. Buff Rag prepares the icon before combat, even when its Combat Mode is off. Typed cleanses appear after combat when a matching debuff remains. Control breakers stay available as manual buttons. Neither addon activates a trinket automatically.
+
+**Luffa** removes a Bleed on land. While swimming or submerged, it also removes Poison and Disease. With Trink enabled, a blue pulse on your Self frame means water can help with a Poison or Disease you already have.
+
+- **In your bags**, Luffa shows the reminder when it's ready. The button has no action until Trink equips Luffa. In combat, the reminder is visual only. Trink can equip after combat if the debuff will last past the equip delay.
+- **Equipped**, Luffa keeps its normal countdown. A water reminder that starts during cooldown continues until you enter water or the debuff clears. Click the button when Luffa is ready to cleanse. A Bleed alone uses the ordinary button without a water reminder.
 
 ![Combat Mode overview with casting, bag item, preview and dispel examples](BuffRag%20v0.2.35%20Screenshots/combat-mode-disabled-overview.png)
 

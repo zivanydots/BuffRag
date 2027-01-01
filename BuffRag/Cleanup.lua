@@ -114,6 +114,26 @@ function F:InvalidateDispelSnapshots(unit)
         end
     end
 end
+
+
+local function describesBleed(aura,index)
+    local api=C_TooltipInfo
+    if not api then return false end
+    local id=aura.auraInstanceID
+    local tip=public(id) and id and read(api.GetUnitDebuffByAuraInstanceID,'player',id)
+    if not tip and index then tip=read(api.GetUnitDebuff,'player',index) end
+    if not tip or not public(tip.lines) then return false end
+    for _,line in ipairs(tip.lines or {}) do
+        local text=public(line) and line.leftText
+        if public(text) and type(text)=='string' then
+            text=text:lower()
+            if text:match('^bleeding%.?$') or text:match('^bleeding for ') or text:match('^bleeding,? taking ')
+                or text:match('^bleeds? for ') or text:find('bleed damage every',1,true)
+                or text:find('bleed damage over',1,true) then return true end
+        end
+    end
+    return false
+end
 function F:DispelSnapshot(unit,filter)
     self.dispelSnapshots=self.dispelSnapshots or {}
     local key=unit..':'..filter
@@ -143,14 +163,19 @@ function F:DispelSnapshot(unit,filter)
             end)
         end
     end
-    local function collect(aura,id)
+    local checkBleeds=not combat and unit=='player' and filter=='HARMFUL'
+        and self.luffaWater and not self.luffaWater.inBags
+    local function collect(aura,id,index)
         if not public(aura) then
             unreadable=true
             if id then snapshot.unreadableIDs[id]=true end
         elseif aura then
             local parsed,kind=pcall(function()
                 local value=aura.dispelName
-                if public(value) and value==nil then value=aura.dispelType end
+                if public(value) and (value==nil or value=='' or value=='None') then value=aura.dispelType end
+                if checkBleeds and not snapshot.types.Bleed and public(value)
+                    and (value==nil or value=='' or value=='None' or value==0)
+                    and describesBleed(aura,index) then return 'Bleed' end
                 return value
             end)
             if not parsed or not public(kind) then
@@ -177,7 +202,7 @@ function F:DispelSnapshot(unit,filter)
         if ok and public(auras) and type(auras)=='table' then
             local listed=false
             local scanned=pcall(function()
-                for _,aura in ipairs(auras) do listed=true;collect(aura) end
+                for index,aura in ipairs(auras) do listed=true;collect(aura,nil,index) end
             end)
             if scanned and not unreadable and (not combat or listed) then
                 snapshot.complete=true;return snapshot
@@ -204,7 +229,7 @@ function F:DispelSnapshot(unit,filter)
         local ok,aura=pcall(api,unit,index,filter)
         if not ok then return snapshot end
         if public(aura) and aura==nil then snapshot.complete=not unreadable;return snapshot end
-        collect(aura)
+        collect(aura,nil,index)
     end
     return snapshot
 end
@@ -368,7 +393,19 @@ function F:PaintDispelTypes(button,types,capabilities,snapshot,unit)
     end
 end
 function F:UpdateDispelReminder(button,prepareOnly)
-    if button.nativeDispel and button.nativeDispel.unit and InCombatLockdown() then return end
+    local water=button.trinkLuffa and self.luffaWater
+    local native=button.nativeDispel
+    if native and native.unit and InCombatLockdown() then
+        if not water then return end
+
+
+        local fallback=(native.types.Poison==true)~=water.wet
+        if fallback~=native.waterFallback then
+            native.container:SetAlpha(fallback and 0 or 1)
+            native.waterFallback=fallback
+        end
+        if not fallback then prepareOnly=true end
+    end
     local matches,types,snapshot,unit
     local effects=button.effects or {}
     if button.buffUnit and button.dispelReminders~=false and(effects.cleanse or effects.purge)then
@@ -377,6 +414,7 @@ function F:UpdateDispelReminder(button,prepareOnly)
         elseif self:IsSelf(button.buffUnit) then friend=true
         else friend=read(UnitIsFriend,'player',button.buffUnit) end
         types=friend==true and effects.cleanse or(friend==false and effects.purge or nil)
+        if water then types=prepareOnly and water.allTypes or water.cleanse end
         if types then
             unit=self:IsSelf(button.buffUnit) and 'player' or button.buffUnit
             if not prepareOnly then snapshot=self:DispelSnapshot(unit,friend and 'HARMFUL'or 'HELPFUL') end
@@ -440,6 +478,10 @@ function F:PrepareNativeDispel(button,combatOnly)
     local unit=types and button.buffUnit or nil
     if unit and self:IsSelf(unit) then unit='player' end
     local state=button.nativeDispel
+    if state and state.waterFallback then
+        state.container:SetAlpha(1)
+        state.waterFallback=nil
+    end
     if not unit then
         if state and state.unit then
             state.container:SetEnabled(false)
