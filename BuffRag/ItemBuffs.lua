@@ -177,7 +177,7 @@ function F:CreateItemBuffEditor(panel)
                 root:CreateRadio(choice[1],function()return (entry[field]or 'auto')==value end,function()
                     if InCombatLockdown()then return end
                     if field=='useOn' and value=='fishingpole' and entry.useOn~=value then
-                        entry.queue,entry.prioritySelected,entry.buffMode=false,false,'auto'
+                        entry.queue,entry.buffMode=false,'auto'
                     end
                     entry[field]=value
                     if field=='useOn' and (value=='mainhand' or value=='offhand' or value=='fishingpole') then entry.self=true end

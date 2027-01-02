@@ -1,5 +1,5 @@
 local _, F = ...
-local globalOptionKeys={'bypassEnabled','collapseBuffQueue','queueGlow','autoDownrank','groupedSelfIcons','combatClicks','combatOpacity','combatFeedback','combatCastTimeFeedback',
+local globalOptionKeys={'collapseBuffQueue','queueGlow','autoDownrank','combatQueueBuff','groupedSelfIcons','combatClicks','combatOpacity','combatFeedback','combatCastTimeFeedback',
     'minimapEnabled','windowZoom','windowScale','drEnabled','drEstimates','drOpacity'}
 function F:CopySettings(source)
     local copy = {}
@@ -32,7 +32,7 @@ function F:CopyFrameIconOptions(source,destination)
 end
 function F:ResetHelp()
     local tab=self.options and self.options.selectedTab or 1
-    if tab==1 then return 'Reset Buff Mode targets, queues, order and shared Keep in bags choices. Your Bag Items list stays intact.'end
+    if tab==1 then return 'Reset Buff Mode targets, queue selections, order and shared Keep in bag choices. Your Bag Items list stays intact.'end
     if tab==2 then return 'Clear the Bag Items list. Click Save to keep the reset or discard changes when closing.'end
     if tab==3 then return 'Clear modifier assignments for this frame and profile. Reset the filtered spell rows, including ranks, order and shared Keep in bags choices.'end
     return 'Restore the displayed settings.'
@@ -72,7 +72,7 @@ function F:ResetDisplayedDefaults(global,settingsOnly)
     elseif settingsOnly then
         for _,key in ipairs(globalOptionKeys) do copy(key) end
     elseif tab==1 then
-        for _,key in ipairs({'priority','selfPriority','targetScopes','buffs','priorityBuffs','standardQueue','buffEnabled','collapseBagItems','reapplyEarly','itemsEnabled','poisonHands'})do copy(key)end
+        for _,key in ipairs({'priority','selfPriority','targetScopes','buffs','standardQueue','buffEnabled','collapseBagItems','reapplyEarly','itemsEnabled','poisonHands'})do copy(key)end
         for _,entry in ipairs(self.catalogue)do keep(entry)end
     elseif tab==2 then
         copy('items');copy('itemsEnabled')

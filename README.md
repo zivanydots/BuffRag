@@ -24,19 +24,22 @@ Enable the buffs you want, choose which frames show each icon, and drag rows or 
 
 Under **Global Settings → General → Self buffs while grouped**, choose **Self frame only**, **My group frame only** or **Both frames**. If your party or raid has no visible frame for you, the icons stay on Self. Combat Mode actions, frame clicks and keybindings keep their existing assignments.
 
-- **Queue** runs through selected entries in order. Left-click the queue icon beside a unit frame to cast the next eligible buff or use the next item. For buffs that can only target you, checking Queue also checks **Self**. Clear Queue to turn the manual Self icon on or off independently.
+- **Queue** runs through selected entries in order. Middle-click a friendly frame or left-click its numbered queue icon to cast the next eligible buff or use the next item. For buffs that can only target you, checking Queue also checks **Self**. Clear Queue to turn the manual Self icon on or off independently.
 - **Find Herbs**, **Find Minerals** and **Find Fish** appear in Buff Mode once learned. Check **Self** for a manual icon or **Queue** to include a tracker in your buff order. If no gathering tracker is active, the queue uses the first one you selected. You can switch manually without the queue switching you back.
 - Dwarves can also enable **Find Treasure** on Self or add it to the queue. It works alongside your gathering tracker.
 - **Reapply early** can return an active buff to Buff Mode before it expires. Choose Off or 1–5 minutes for each eligible spell. The icon can then be clicked or used by its queue.
-- **Bypass Q** is off by default. Enable it under **Global Settings → Buff Mode** to show the extra column in Buff Mode and Bag Items. Right-click the queue icon to run only Bypass Q entries in list order, skipping the standard queue.
 - **Collapse queued icons** is on by default under **Global Settings → Buff Mode**. When a frame exceeds its limit, Bag Items combine into one bag icon first. If more space is needed, a numbered icon runs the normal queue. Manual spell buttons stay visible. In **Configure Frame Icons → Buff Mode**, **Allow two rows** doubles the limit. With five icons per row, grouping starts when you have more than ten icons.
 - On the **Bag Items** row, **Show in Buff Mode** turns the whole group on or off outside combat. **One icon** combines the items even when the frame has room. Left-click the bag icon for the next queued item. Right-click for a list of available items, including manual ones, and choose one to use on that frame's unit. The number on the icon shows how many items are available.
 - **Manual casting** works by clicking an available icon. Leave the queue boxes clear for actions you only want to use this way.
 - **Self-buff queue keybind** applies the next eligible Queue entry to your own character. Click the shortcut or **(keybind)** under Queue to open its setting in **Global Settings → Buff Mode**.
 
-Frame clicks check the recipient's range when you click. The queues prefer ready actions, and WoW reports missing mana or reagents if it attempts a blocked spell.
+With Combat Mode enabled, choose an **In-combat action** beside the keybind to cast one learned buff on yourself during combat. The key resumes the normal queue when combat ends. It uses the first matching Self button and its selected rank. If there isn't one, Buff Rag adds a combat button at the highest learned rank. Choose **None** (the default) to leave the key inactive in combat.
 
-A Paladin can show several blessings on raid frames, keep them out of both queues and click the blessing assigned to them. A Rogue can choose which hand to poison. A Warlock can queue creation and application of a weapon stone, or put Soulstone in Bypass Q for quick access. Tick **Keep in bag** for Soulstone so your clutch save starts with a stone in your bag.
+On a Shaman, **Lightning Shield** and **Water Shield** buttons on Self show remaining charges in the bottom-right corner. The icon dims above one charge. On the last charge it brightens and the number turns amber. A gentle glow prompts you to recast when the shield drops. If WoW hides the charge count, the number stays blank and you can still use the button.
+
+Frame clicks check the recipient's range when you click. The queue prefers ready actions, and WoW reports missing mana or reagents if it attempts a blocked spell.
+
+A Paladin can leave several blessings out of the queue and click a different blessing on each raid frame. A Rogue can choose which hand to poison. A Warlock can queue creation and application of a weapon stone, or tick **Keep in bag** for Soulstone and apply it manually.
 
 Mages can tick **Keep in bag** separately for **Mana Ruby**, **Mana Citrine**, **Mana Jade** and **Mana Agate**. Buff Mode offers to conjure each missing gem and never consumes one. Leave **Queue** checked to create them in list order, or clear it to conjure a gem manually from its icon.
 

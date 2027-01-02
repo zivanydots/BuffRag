@@ -22,7 +22,6 @@ function F:LauncherTooltip(tooltip)
     tooltip:AddLine("Middle Click: Disable Minimap Icon",1,1,1)
     tooltip:AddLine("Right Click: Switch profile",1,1,1)
     tooltip:AddLine("Left-click a frame's queue icon: next buff or item",1,1,1)
-    if self.db.bypassEnabled then tooltip:AddLine("Right-click a frame's queue icon: Bypass Q",1,1,1) end
     if self.db.combatClicks then tooltip:AddLine("Combat: each frame has its own SHIFT / CTRL / ALT actions",1,.82,0)end
 end
 
@@ -107,10 +106,13 @@ function F:CreateLauncher()
         local queue=self.bindingDraft and self.bindingDraft.keys or {GetBindingKey and GetBindingKey('CLICK BuffRagActivateButton:LeftButton')}
         local labels={}
         for _,key in ipairs(queue) do labels[#labels+1]=display(key) end
-        add('Queues',true)
+        add('Buff queue',true)
         add('Self-buff queue: '..(#labels>0 and table.concat(labels,' / ') or 'Not bound'))
+        local override=self.spells[self.db.combatQueueBuff]
+        if override then
+            add('In-combat action: '..override.label..(self.combatQueueIcon and '' or ' (inactive)'))
+        end
         add('Frame queue: left-click the queue icon')
-        add('Bypass Q: '..(self.db.bypassEnabled and 'right-click the queue icon' or 'Disabled'))
         add('Combat frame clicks',true)
         local frameClicks={}
         local frameLabels={self='Self',party='Party',raid='Raid',targetFriendly='Target (friendly)',target='Target (enemy)',

@@ -88,7 +88,7 @@ function F:SuspendForAddonConflict()
     if InCombatLockdown() then return end
     self:SyncCombatKeybinds({})
     if self.itemKeyOwner then ClearOverrideBindings(self.itemKeyOwner);self.itemKeyAssignments={} end
-    self.selfAction,self.selfPriorityAction=nil,nil
+    self.selfAction,self.combatQueueIcon=nil,nil
     local function clear(button)
         for _,prefix in ipairs({"","shift-","ctrl-","alt-"}) do
             self:SetAction(button,prefix,nil)
@@ -109,7 +109,6 @@ function F:SuspendForAddonConflict()
         overlay.previewHost:Hide();overlay.iconMask:Show()
         RegisterStateDriver(overlay.queueButton,"visibility","hide");overlay.queueVisibility="hide"
         self:SetQueueMouseAction(overlay.queueButton,1,nil)
-        self:SetQueueMouseAction(overlay.queueButton,2,nil)
         overlay.queueButton.buffQueue=nil;overlay.queueButton:Hide()
         for _,icon in ipairs(overlay.indicators.squares) do
             RegisterStateDriver(icon,"visibility","hide"); icon.paletteVisibility="hide"
@@ -117,7 +116,11 @@ function F:SuspendForAddonConflict()
         end
         overlay.indicators.displayOrder={}
     end
-    if self.activate then clear(self.activate) end
+    if self.activate then
+        clear(self.activate)
+        self:SetAction(self.activate,"*",nil)
+        self:SetAction(self.activate,"combat-",nil)
+    end
     self.testUI=false
     self.testMode=nil
     for _,preview in pairs(self.previews or {}) do preview:Hide() end

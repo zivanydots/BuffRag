@@ -435,6 +435,46 @@ local function appendSoulstone(result,unit,scope)
     result[#result+1]=candidate
 end
 
+
+
+local function queueGroup(self,entry)
+    if not entry or entry.kind or not self.combatCatalogue then return end
+    local group=self.combatCatalogue["family:"..entry.key]
+    if group and group.learned and group.allowed.self and not group.deadTarget then return group end
+end
+
+function F:CombatQueueChoices()
+    local choices={}
+    for _,entry in ipairs(self.catalogue) do
+        if queueGroup(self,entry) then
+            choices[#choices+1]={value=entry.key,text=entry.label}
+        end
+    end
+    return choices
+end
+
+local function prepareCombatQueue(self,result)
+    local entry=self.spells[self.db.combatQueueBuff]
+    local group=queueGroup(self,entry)
+    if not group then return end
+
+
+    for _,candidate in ipairs(result) do
+        if candidate.key==entry.key and candidate.spellID and not candidate.combatModifier then
+            candidate.combatQueue=true
+            return
+        end
+    end
+    local name,id=self:LearnedSpell(entry.ids)
+    if not id then return end
+    result[#result+1]={
+        key=entry.key,name=name,unit="player",spellID=id,profile="self",
+        combatOnly=true,combatQueue=true,queue=false,
+        combatPosition=(result[#result] and result[#result].combatPosition or 3)+1,
+        action={type="spell",spell=id},
+    }
+end
+
 function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
     local result={}
     local scope=profile or self:CombatScopeFor(unit,context)
@@ -467,7 +507,7 @@ function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
             local id=self:CombatChosenRank(group,scope,not preview)
             local function add(candidate,extra)
                 if not candidate then return end
-                candidate.combatOnly=true;candidate.queue=false;candidate.prioritySelected=false
+                candidate.combatOnly=true;candidate.queue=false
                 if group.hasRanks and row.frame.showRankBadge then
                     for _,rank in ipairs(group.ranks) do
                         if rank.id==id then
@@ -562,6 +602,9 @@ function F:BuildCombatCandidates(unit,context,preview,profile,rowCache)
     end
     for _,candidate in ipairs(trinkets)do result[#result+1]=candidate end
     table.sort(result,function(a,b)return a.combatPosition<b.combatPosition end)
+    if scope=="self" and self.db.combatClicks and self.db.combatQueueBuff then
+        prepareCombatQueue(self,result)
+    end
     appendSoulstone(result,unit,scope)
     return result
 end
@@ -612,5 +655,14 @@ function F:ReportCombatSetup()
     for _,icon in ipairs(icons)do
         self:Print(icon.buffName.."; position="..icon.combatPosition.."; "..(icon.combatModifier and icon.combatModifier:upper()or "direct click").."; prepared="..(icon.buffSpellID or "item")..".")
     end
-    self:Print("Prepared self combat icons: "..#icons..". SHIFT / CTRL / ALT use configuration rows 1 / 2 / 3; visible icons pack together. Ordinary queues are out of combat only.")
+    self:Print("Prepared self combat icons: "..#icons..". The buff queue runs outside combat.")
+    local button=self.combatQueueIcon
+    self:Print("In-combat queue key action: "..(button and button.buffName or "None")..".")
+    local state=self.shieldSnapshot
+    if state then
+        local shield=state.key and self.spells[state.key]
+        local detail=shield and (shield.label..", charges "..(state.count or "unavailable"))
+            or (state.missing and "missing" or "aura data incomplete")
+        self:Print("Shield status: "..detail..".")
+    end
 end

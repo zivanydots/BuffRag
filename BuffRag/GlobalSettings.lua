@@ -8,7 +8,7 @@ function F:SetCombatModeEnabled(enabled)
 end
 
 function F:CreateGlobalSettings(panel)
-    local window=self:CreateFloatingOptions("BuffRagGlobalSettings",492,464)
+    local window=self:CreateFloatingOptions("BuffRagGlobalSettings",492,396)
     self:AddOptionsHeadingText(window,"Global Settings",12,-11)
     local close=CreateFrame("Button",nil,window,"UIPanelButtonTemplate")
     close:SetPoint("TOPRIGHT",-8,-7);close:SetSize(22,22);close:SetText("X")
@@ -42,7 +42,8 @@ function F:CreateGlobalSettings(panel)
         tab:SetScript("OnClick",function() selectPage(index) end)
         tabs[index]=tab
         local page=CreateFrame("Frame",nil,window)
-        page:SetPoint("TOPLEFT",12,-75);page:SetSize(468,325)
+        page:SetPoint("TOPLEFT",12,-75)
+        page:SetPoint("BOTTOMRIGHT",-12,40)
         pages[index]=page
     end
     self:AddOptionsDivider(window,12,-61,464)
@@ -96,21 +97,50 @@ function F:CreateGlobalSettings(panel)
     end
 
     text(buffs,"Middle-click a friendly frame to apply its next queued buff or item.",0,0,450)
-    panel.bypassCheckbox=check(buffs,"BuffRagBypassEnabled","bypassEnabled","Enable Bypass Q",
-        "Right-click the queue icon to use only Bypass Q entries.",-30)
-    self:SetOptionsTooltip(panel.bypassCheckbox,"Bypass Q",
-        "Adds a Bypass Q column to Buff Mode and Bag Items. When a numbered queue icon appears, right-click it to use the next marked entry in list order.")
     local collapse=check(buffs,"BuffRagCollapseBuffQueue","collapseBuffQueue","Collapse queued icons",
-        "Group queued icons when they exceed the frame's limit.",-88)
+        "Group queued icons when they exceed the frame's limit.",-30)
     self:SetOptionsTooltip(collapse,"Collapse queued icons",
         "Set the limit in Configure Frame Icons. Bag Items group first. If the frame is still over its limit, queued entries share a numbered icon. Manual spell buttons stay visible.")
     check(buffs,"BuffRagQueueGlow","queueGlow","Highlight next queued buff",
-        "Give the next ready spell or item a gold glow.",-146,nil,0,190)
+        "Give the next ready spell or item a gold glow.",-88,nil,0,190)
     local downrank=check(buffs,"BuffRagAutoDownrank","autoDownrank","Automatic buff downranking",
-        "Use the highest rank each ally can receive.",-146,nil,235,190)
+        "Use the highest rank each ally can receive.",-88,nil,235,190)
     self:SetOptionsTooltip(downrank,"Automatic buff downranking",
         "If a buff is too powerful for an ally, choose a lower learned rank. Skip the buff if no rank fits.")
-    self:CreateBindingControls(panel,buffs,-217)
+    local queueTop=-159
+    self:CreateBindingControls(panel,buffs,queueTop)
+    local actionLabel=text(buffs,"In-combat action",244,queueTop-49,220)
+    local action=CreateFrame("DropdownButton",nil,buffs,"WowStyle1DropdownTemplate")
+    action:SetPoint("TOPLEFT",244,queueTop-77);action:SetSize(220,24)
+    panel.combatQueueDropdown=action
+    self:SetOptionsTooltip(action,"In-combat action",
+        "In Combat Mode, the queue key casts this buff on you. It uses the first matching Self button and its rank, or adds a button at the highest learned rank. Choose None to leave the key inactive in combat.")
+
+    local choices={}
+    action:SetupMenu(function(_,root)
+        local function add(label,key)
+            root:CreateRadio(label,function() return F.db.combatQueueBuff==key end,function()
+                if InCombatLockdown() then return end
+                panel:CancelBindingCapture()
+                F.db.combatQueueBuff=key
+                F:Refresh()
+            end)
+        end
+        add("None",nil)
+        for _,choice in ipairs(choices) do add(choice.text,choice.value) end
+    end)
+    syncers[#syncers+1]=function()
+        if InCombatLockdown() then action:SetEnabled(false);return end
+        choices=F:CombatQueueChoices()
+        local key=F.db.combatQueueBuff
+        local selected=key and "Unavailable spell" or "None"
+        for _,choice in ipairs(choices) do
+            if choice.value==key then selected=choice.text;break end
+        end
+        actionLabel:SetText(F.db.combatClicks and "In-combat action" or "In-combat action (Combat Mode off)")
+        action:OverrideText(selected)
+        action:SetEnabled(#choices>0 or key~=nil)
+    end
 
     local function combatEnabled() return F.db.combatClicks end
     check(combat,"BuffRagCombatClicks","combatClicks","Enable Combat Mode","Use assigned spells and items on unit frames in combat.",0)
@@ -145,9 +175,9 @@ function F:CreateGlobalSettings(panel)
 
     slider(general,"Window zoom","windowZoom",65,100,5,-16)
     text(general,"Zoom changes the settings windows only. Frame icons keep their size.",0,-45)
-    text(general,"Self buffs while grouped",0,-91,220)
+    text(general,"Self buffs while grouped",0,-75,220)
     local groupedSelfIcons=CreateFrame("DropdownButton",nil,general,"WowStyle1DropdownTemplate")
-    groupedSelfIcons:SetPoint("TOPLEFT",0,-111);groupedSelfIcons:SetSize(220,24)
+    groupedSelfIcons:SetPoint("TOPLEFT",0,-95);groupedSelfIcons:SetSize(220,24)
     local groupedChoices={{"Self frame only","self"},{"My group frame only","group"},{"Both frames","both"}}
     groupedSelfIcons:SetupMenu(function(_,root)
         for _,choice in ipairs(groupedChoices) do
@@ -169,16 +199,16 @@ function F:CreateGlobalSettings(panel)
     panel.groupedSelfIconsDropdown=groupedSelfIcons
     self:SetOptionsTooltip(groupedSelfIcons,"Self buffs while grouped",
         "Your group frame is your own party or raid frame. If it's hidden, icons stay on Self. Combat actions stay as configured.")
-    text(general,"Choose where your buff icons appear.",0,-146,220)
+    text(general,"Choose where your buff icons appear.",0,-130,220)
     panel.minimapCheckbox=check(general,"BuffRagMinimapEnabled","minimapEnabled","Show minimap icon",
-        "Right-click to switch profiles.",-108,nil,244,180)
-    self:AddOptionsDivider(general,0,-185,454)
+        "Right-click to switch profiles.",-92,nil,244,180)
+    self:AddOptionsDivider(general,0,-158,454)
     local reset=CreateFrame("Button","BuffRagGlobalResetDefaults",general,"UIPanelButtonTemplate")
-    reset:SetPoint("TOPLEFT",0,-276);reset:SetSize(165,24);reset:SetText("Reset all settings")
+    reset:SetPoint("TOPLEFT",0,-237);reset:SetSize(165,24);reset:SetText("Reset all settings")
     self:SetOptionsTooltip(reset,"Reset all settings",
         "Restore every tab and frame layout, clear Bag Items and assignments, and remove the self-buff keybind. Click Save to keep the reset.")
     reset:SetScript("OnClick",function() F:ResetDisplayedDefaults(true) end)
-    text(general,"Resets all tabs, layouts and the queue keybind. Click Save to confirm.",179,-275,275)
+    text(general,"Resets all tabs, layouts and the queue keybind. Click Save to confirm.",179,-236,275)
     panel.globalReset=reset
     for index,entry in ipairs({
         {"Manage profiles",function()F:OpenProfileManager()end},
@@ -186,10 +216,10 @@ function F:CreateGlobalSettings(panel)
         {"Import settings",function()F:OpenProfileTransfer(true)end},
     }) do
         local button=CreateFrame("Button",nil,general,"UIPanelButtonTemplate")
-        button:SetPoint("TOPLEFT",(index-1)*152,-201);button:SetSize(144,24);button:SetText(entry[1])
+        button:SetPoint("TOPLEFT",(index-1)*152,-174);button:SetSize(144,24);button:SetText(entry[1])
         button:SetScript("OnClick",entry[2])
     end
-    text(general,"Share settings with other players of the same class.",0,-233)
+    text(general,"Share settings with other players of the same class.",0,-206)
 
     function window:Sync()
         self.syncing=true

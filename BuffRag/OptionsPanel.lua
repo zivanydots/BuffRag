@@ -129,22 +129,22 @@ function F:StyleOptionsTableHeading(heading)
     heading:SetTextColor(1,.82,0)
     return heading
 end
-function F:AddCheckboxHeading(page,label,x,y,bypassShift,combatShift,width)
-    width=width or self.optionCheckboxSpacing
+function F:AddCheckboxHeading(page,label,x,y)
+    local width=self.optionCheckboxSpacing
     local heading=self:AddOptionsText(page,label,x+(32-width)/2,y,width)
     self:StyleOptionsTableHeading(heading)
     heading:SetWidth(width)
     heading:SetJustifyH("CENTER")
-    self:FlexColumn(heading,bypassShift,combatShift)
+    self:FlexColumn(heading)
     return heading
 end
-function F:AddFrameScopeHeadings(page,scopeX,combatShift)
+function F:AddFrameScopeHeadings(page,scopeX)
     local labels={"Self","Party","Raid","Target","Focus"}
     local step=self.optionCheckboxSpacing
     local group=CreateFrame("Frame",nil,page)
     group:SetPoint("TOPLEFT",scopeX+(32-step)/2,-52)
     group:SetSize(#labels*step,14)
-    self:FlexColumn(group,step,combatShift)
+    self:FlexColumn(group)
     local caption=self:StyleOptionsTableHeading(group:CreateFontString(nil,"OVERLAY"))
     caption:SetText("Enable for frame")
     caption:SetPoint("CENTER")
@@ -163,7 +163,7 @@ function F:AddFrameScopeHeadings(page,scopeX,combatShift)
         end
     end
     for index,label in ipairs(labels) do
-        self:AddCheckboxHeading(page,label,scopeX+(index-1)*step,-68,step,combatShift)
+        self:AddCheckboxHeading(page,label,scopeX+(index-1)*step,-68)
     end
 end
 function F:StyleOptionsTableRow(row,index)

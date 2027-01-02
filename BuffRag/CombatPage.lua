@@ -7,7 +7,7 @@ function F:CreateCombatPage(panel,page)
     local overviewScroll=overview.scroll
     overviewScroll.scrollBarHideable=true
     overview:SetHeight(542)
-    local intro=self:AddOptionsText(overview,"Combat Mode lets you configure combat abilities and show their icons next to unit frames during combat. Buff Mode uses queues to apply missing buffs. In Combat Mode, the icons stay in place so you can choose when to cast.",0,0,1090)
+    local intro=self:AddOptionsText(overview,"Buff Mode queues missing buffs. Combat Mode keeps your chosen buttons beside each unit frame so you can decide when to cast.",0,0,1090)
     local getStarted=self:AddOptionsText(overview,"Use Enable Combat Mode below to start configuring your combat actions.",0,-31,1090)
     local examples={
         {title="Frame clicks", icons={{"Spell_Holy_FlashHeal","SHIFT"},{"Spell_Holy_DispelMagic","CTRL"}},

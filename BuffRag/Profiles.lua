@@ -166,12 +166,13 @@ local function order(source)
 end
 
 local itemSchema={id="number",enabled="boolean",queue="boolean",self="boolean",party="boolean",raid="boolean",target="boolean",
-    focus="boolean",combat="boolean",buffVisible="boolean",prioritySelected="boolean",buffMode="string",buffSpellID="number",buffName="string",
+    focus="boolean",combat="boolean",buffVisible="boolean",buffMode="string",buffSpellID="number",buffName="string",
     useOn="string",cleanupRole="string",dispelReminders="boolean",cleanseOverride="boolean"}
 local frameSchema={enabled="boolean",outOfCombat="boolean",dispelReminders="boolean",rankID="number",showRankBadge="boolean",keybind="string"}
 
 local function sanitize(self,source)
     local result={class=self.class,schema=self.defaults.schema,combatMatrixVersion=1}
+    result.combatQueueBuff=typed(source.combatQueueBuff,"string")
     for key,value in pairs(self.defaults) do
         if not shared[key] and key~="frameModifier" and key~="priorityModifier" and type(value)~="table" then
             result[key]=typed(source[key],type(value))
@@ -187,7 +188,7 @@ local function sanitize(self,source)
         if type(value)=="number" and key:lower():match("size$") then result[key]=math.max(10,math.min(60,value)) end
     end
     if result.spacing then result.spacing=math.max(0,math.min(30,result.spacing)) end
-    for _,key in ipairs({"keepStones","keepCreated","priorityBuffs","standardQueue","buffEnabled","buffs"}) do result[key]=map(source[key],"boolean") end
+    for _,key in ipairs({"keepStones","keepCreated","standardQueue","buffEnabled","buffs"}) do result[key]=map(source[key],"boolean") end
     result.poisonHands=map(source.poisonHands,"string")
     result.priority=order(source.priority)
     result.combatOrder=order(source.combatOrder)

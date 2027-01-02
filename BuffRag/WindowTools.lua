@@ -214,14 +214,14 @@ end
 function F:CreateBindingControls(panel,page,top)
     top=top or -174
     panel.keyboardHeading=F:AddOptionsHeading(page,"Self-buff queue keybind",0,top,464)
-    local description=F:AddOptionsText(page,"Use the next queued buff or item on yourself.",0,top-27,450)
-    local label=F:AddOptionsText(page,"",0,top-55,450)
+    local description=F:AddOptionsText(page,"Use the queue outside combat. In combat, cast the selected self-buff.",0,top-27,450)
+    local label=F:AddOptionsText(page,"",0,top-49,228)
     local status=F:AddOptionsText(page,"",0,top-108,450)
     local capture=CreateFrame("Button","BuffRagSetBinding",page,"UIPanelButtonTemplate")
-    capture:SetPoint("TOPLEFT",0,top-76); capture:SetSize(145,26); capture:SetText("Set binding")
+    capture:SetPoint("TOPLEFT",0,top-76); capture:SetSize(106,26); capture:SetText("Set binding")
     capture:EnableKeyboard(false)
     local clear=CreateFrame("Button","BuffRagClearBinding",page,"UIPanelButtonTemplate")
-    clear:SetPoint("TOPLEFT",160,top-76); clear:SetSize(145,26); clear:SetText("Clear bindings")
+    clear:SetPoint("TOPLEFT",114,top-76); clear:SetSize(114,26); clear:SetText("Clear bindings")
     function panel:UpdateBindingControl()
         local keys=F.bindingDraft and F.bindingDraft.keys or currentKeys()
         local labels={}

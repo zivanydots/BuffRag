@@ -1142,8 +1142,7 @@ function F:RefreshTestUI(excludedNameplate)
                             local category=item.enabled and item.buffVisible and item[scope] and F:ItemCategory(item)
                             if category and F:ItemTargetAllowed(category,unit,itemProfile)
                                 and not (category.fishing and F:CustomItemData(item.id,unit,category).hidden) then
-                                buffIcon(key,item.id,index,nil,nil,nil,category.fishing~='line' and
-                                    (item.queue or (F.db.bypassEnabled and item.prioritySelected)))
+                                buffIcon(key,item.id,index,nil,nil,nil,category.fishing~='line' and item.queue)
                             end
                         end
                     elseif F:BuffAvailable(entry)then
@@ -1151,23 +1150,20 @@ function F:RefreshTestUI(excludedNameplate)
                             if entry.buffStockOnly then
                                 local candidate=F:CandidateForEntry(entry,unit,context)
                                 if candidate then
-                                    local queued=(candidate.queue and F.db.standardQueue[key]~=false)
-                                        or (F.db.bypassEnabled and F.db.priorityBuffs[key] and not entry.manual)
+                                    local queued=candidate.queue and F.db.standardQueue[key]~=false
                                     buffIcon(key,nil,nil,true,candidate.spellID,nil,queued)
                                 end
                             else
                                 local candidate=F:CreatedItemCandidate(entry,true,true)
                                 if candidate then
-                                    local queued=(candidate.queue and F.db.standardQueue[key]~=false)
-                                        or (F.db.bypassEnabled and F.db.priorityBuffs[key] and not entry.manual)
+                                    local queued=candidate.queue and F.db.standardQueue[key]~=false
                                     buffIcon(key,nil,nil,true,candidate.spellID,nil,queued)
                                 end
                             end
                         else
                             local candidate=F:BuffCandidate(entry,unit,true)
                             if candidate then
-                                local queued=(candidate.queue and F.db.standardQueue[key]~=false)
-                                    or (F.db.bypassEnabled and F.db.priorityBuffs[key] and not entry.manual)
+                                local queued=candidate.queue and F.db.standardQueue[key]~=false
                                 buffIcon(key,candidate.itemID,nil,candidate.creation,candidate.spellID,candidate.weaponSlot,queued)
                             elseif entry.kind~="poison"and entry.kind~="soul"then icon(key)end
                         end

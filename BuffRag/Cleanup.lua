@@ -305,7 +305,7 @@ function F:CleanupCandidates(unit,candidates)
         if candidate.customItem and self:CustomItemCount(candidate.customItem)==0 then relevant=false end
         if relevant then
             candidate=self:CopySettings(candidate)
-            candidate.cleanupOnly=true;candidate.queue=false;candidate.prioritySelected=false
+            candidate.cleanupOnly=true;candidate.queue=false
             result[#result+1]=candidate
         end
     end

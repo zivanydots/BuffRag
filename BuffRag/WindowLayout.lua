@@ -1,32 +1,31 @@
 local _,F=...
 F.minimumWindowWidth=940
 F.optionCheckboxSpacing=44
-local function hiddenColumnShift(entry,bypass,combat)
-    return (not bypass and entry.bypassShift or 0)+(not combat and entry.combatShift or 0)
+local function hiddenColumnShift(entry,combat)
+    return (not combat and entry.combatShift or 0)
         +(entry.content and entry.content.listExtra or 0)
 end
-function F:FlexColumn(region,bypassShift,combatShift)
+function F:FlexColumn(region)
     local point,parent,relative,x,y=region:GetPoint()
     if type(parent)=="number"then x,y,parent,relative=parent,relative,region:GetParent(),point end
     self.flexColumns=self.flexColumns or {}
-    local entry={region=region,point=point,parent=parent,relative=relative,x=x or 0,y=y or 0,bypassShift=bypassShift or 0,
-        combatShift=combatShift or 0,content=region:GetParent().listContent}
+    local entry={region=region,point=point,parent=parent,relative=relative,x=x or 0,y=y or 0,content=region:GetParent().listContent}
     self.flexColumns[#self.flexColumns+1]=entry
-    local shift=hiddenColumnShift(entry,self.db.bypassEnabled,self.db.combatClicks)
+    local shift=hiddenColumnShift(entry,self.db.combatClicks)
     region:SetPoint(point,parent,relative,entry.x+(self.options:GetWidth()-1160)+shift,entry.y)
 end
-function F:FlexName(region,bypassShift,combatShift)
-    local entry={region=region,width=region:GetWidth(),bypassShift=bypassShift or 0,combatShift=combatShift or 0,
+function F:FlexName(region,combatShift)
+    local entry={region=region,width=region:GetWidth(),combatShift=combatShift or 0,
         content=region:GetParent().listContent}
     self.flexNames=self.flexNames or {};self.flexNames[#self.flexNames+1]=entry
-    local shift=hiddenColumnShift(entry,self.db.bypassEnabled,self.db.combatClicks)
+    local shift=hiddenColumnShift(entry,self.db.combatClicks)
     region:SetWidth(entry.width+(self.options:GetWidth()-1160)+shift)
 end
 function F:LayoutListColumns(force)
-    local bypass,combat=self.db.bypassEnabled,self.db.combatClicks
+    local combat=self.db.combatClicks
     local width=self.options:GetWidth()
-    local changed=force or self.bypassLayout~=bypass or self.combatColumnLayout~=combat
-    self.bypassLayout,self.combatColumnLayout=bypass,combat
+    local changed=force or self.combatColumnLayout~=combat
+    self.combatColumnLayout=combat
     for _,content in ipairs(self.optionContents or {})do
         local scroll=content.scroll
         local needsScroll=content:GetHeight()-scroll:GetHeight()>=1
@@ -42,11 +41,11 @@ function F:LayoutListColumns(force)
     if not changed then return end
     local extra=width-1160
     for _,entry in ipairs(self.flexColumns or {})do
-        local shift=hiddenColumnShift(entry,bypass,combat)
+        local shift=hiddenColumnShift(entry,combat)
         entry.region:SetPoint(entry.point,entry.parent,entry.relative,entry.x+extra+shift,entry.y)
     end
     for _,entry in ipairs(self.flexNames or {})do
-        local shift=hiddenColumnShift(entry,bypass,combat)
+        local shift=hiddenColumnShift(entry,combat)
         entry.region:SetWidth(entry.width+extra+shift)
         self:ResizeRowNameTooltip(entry.region)
     end

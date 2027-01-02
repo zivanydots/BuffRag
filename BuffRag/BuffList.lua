@@ -16,8 +16,7 @@ function F:CreateBuffList(panel,page)
     local reorderX,columnStep=1029,self.optionCheckboxSpacing
     local checkboxWidth,checkboxInset=32,5
     local lastCheckboxX=reorderX-columnStep-(checkboxWidth-18)/2
-    local priorityX=lastCheckboxX-(hasKeep and columnStep or 0)
-    local scopeX=priorityX-5*columnStep
+    local scopeX=lastCheckboxX-(hasKeep and 5 or 4)*columnStep
     local iconX,nameX=36,70
 
 
@@ -33,7 +32,7 @@ function F:CreateBuffList(panel,page)
         local heading=self:StyleOptionsTableHeading(page:CreateFontString(nil,"OVERLAY"))
         heading:SetText(label)
         heading:SetPoint("TOP",page,"TOPLEFT",centerX,y)
-        self:FlexColumn(heading,columnStep)
+        self:FlexColumn(heading)
         return heading
     end
     local queueHeading=centeredTitle("Queue",queueX+checkboxWidth/2,-54)
@@ -51,6 +50,9 @@ function F:CreateBuffList(panel,page)
         GameTooltip:SetOwner(link,"ANCHOR_RIGHT")
         GameTooltip:SetText(panel.keyboardHeading:GetText())
         GameTooltip:AddLine(panel.bindingLabel:GetText(),1,1,1,true)
+        if F.combatQueueIcon then
+            GameTooltip:AddLine("In combat, cast "..F.combatQueueIcon.buffName.." on yourself.",1,.82,0,true)
+        end
         GameTooltip:AddLine("Click to open Buff Mode settings.",.8,.8,.8,true)
         GameTooltip:Show()
     end)
@@ -67,11 +69,10 @@ function F:CreateBuffList(panel,page)
     end)
     panel.buffQueueKeybind=link
     panel:UpdateBindingControl()
-    local bypassHeading=self:AddCheckboxHeading(page,"Bypass Q",priorityX,-64,0,0,60)
     local nameHeading=self:AddOptionsText(page,"Buff / Ability",iconX,-64,nameWidth+34)
     self:StyleOptionsTableHeading(nameHeading)
     nameHeading:SetJustifyH("CENTER")
-    self:FlexName(nameHeading,columnStep)
+    self:FlexName(nameHeading)
     self.flexNames[#self.flexNames].content=content
     if hasEarly then centeredTitle("Reapply early",earlyX+earlyWidth/2,-64) end
     self:AddFrameScopeHeadings(page,scopeX)
@@ -144,7 +145,7 @@ function F:CreateBuffList(panel,page)
         end)
         row.queue:SetScript("OnEnter",function()
             GameTooltip:SetOwner(row.queue,"ANCHOR_RIGHT")
-            GameTooltip:SetText("Standard queue")
+            GameTooltip:SetText("Queue")
             GameTooltip:AddLine(F:QueueHelp(),.8,.8,.8,true)
             if F.spells[row.key].profession then GameTooltip:AddLine(gatheringHelp,.8,.8,.8,true) end
             if F.spells[row.key].queueRequiresSelf then
@@ -187,14 +188,6 @@ function F:CreateBuffList(panel,page)
             F:SetScopeTooltip(check,key)
             row.scopes[key]=check
         end
-        row.priority=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
-        row.priority:SetPoint("LEFT",priorityX,0)
-        row.priority:SetScript("OnClick",function() F:SetBuffPriority(row.key,row.priority:GetChecked()) end)
-        row.priority:SetScript("OnEnter",function()
-            GameTooltip:SetOwner(row.priority,"ANCHOR_RIGHT"); GameTooltip:SetText("Bypass queue")
-            GameTooltip:AddLine(F:PriorityHelp(),.8,.8,.8,true); GameTooltip:Show()
-        end)
-        row.priority:SetScript("OnLeave",function() GameTooltip:Hide() end)
         if hasKeep then
             row.keep=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
             row.keep:SetPoint("LEFT",lastCheckboxX,0)
@@ -209,7 +202,7 @@ function F:CreateBuffList(panel,page)
             GameTooltip:SetOwner(area,"ANCHOR_RIGHT")
             if entry.kind=="items" then
                 GameTooltip:SetText(entry.label)
-                GameTooltip:AddLine("Drag to move the group. Set individual queues and frames on the Bag Items tab.",.8,.8,.8,true)
+                GameTooltip:AddLine("Drag to move the group. Choose which items to queue and where to show them on the Bag Items tab.",.8,.8,.8,true)
             else
                 local _,id=F:LearnedSpell(entry.ids,entry.created~=nil)
                 id=id or entry.ids[1]
@@ -219,19 +212,17 @@ function F:CreateBuffList(panel,page)
             end
             GameTooltip:Show()
         end)
-        F:FlexName(row.label,columnStep);F:FlexRow(row)
-        F:FlexColumn(row.queue,columnStep)
+        F:FlexName(row.label);F:FlexRow(row)
+        F:FlexColumn(row.queue)
         F:FlexColumn(row.itemsEnabled)
         F:FlexColumn(row.collapseItems)
-        F:FlexColumn(row.priority)
-        if row.early then F:FlexColumn(row.early,columnStep)end
-        for _,control in pairs(row.scopes)do F:FlexColumn(control,columnStep)end
+        if row.early then F:FlexColumn(row.early)end
+        for _,control in pairs(row.scopes)do F:FlexColumn(control)end
         if row.keep then F:FlexColumn(row.keep)end
-        if row.extra then F:FlexColumn(row.extra,columnStep)end
+        if row.extra then F:FlexColumn(row.extra)end
         rows[index]=row
     end
     function panel:UpdateBuffRows()
-        bypassHeading:SetShown(F.db.bypassEnabled)
         local query=search.query or ""
         self.buffSearching=query~=""
         local visible,position={},0
@@ -301,7 +292,6 @@ function F:CreateBuffList(panel,page)
                     row.keep:SetChecked(F:KeepsEntry(entry))
                     row.keep:SetEnabled(editable and repeatable)
                 end
-                row.priority:SetShown(F.db.bypassEnabled and entry.kind~="items")
                 row.queue:SetShown(entry.kind~="items")
                 row.queue:SetChecked(F.db.standardQueue[key]~=false)
                 row.queue:SetEnabled(editable and not entry.manual)
@@ -311,8 +301,6 @@ function F:CreateBuffList(panel,page)
                 row.collapseItems:SetShown(entry.kind=="items")
                 row.collapseItems:SetChecked(F.db.collapseBagItems)
                 row.collapseItems:SetEnabled(editable)
-                row.priority:SetChecked(F.db.priorityBuffs[key])
-                row.priority:SetEnabled(editable and not entry.manual)
                 local movable=editable and not self.buffSearching
                 row.up:SetEnabled(movable and index>1)
                 row.down:SetEnabled(movable and index<#visible)

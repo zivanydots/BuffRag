@@ -1,6 +1,6 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.75"
+F.version = "0.2.76"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
@@ -525,37 +525,46 @@ function F:UpdateActivation()
 
         button:RegisterForClicks("AnyDown")
         button:SetScript("PreClick",function(_,mouse)
-            if mouse=="LeftButton" and not InCombatLockdown() then F:WarnFishingPole(F.selfAction) end
+            if InCombatLockdown() or F:IsDuelCombat() then
+                if F.combatQueueIcon then F:BeginIconCast(F.combatQueueIcon,mouse,false) end
+            elseif mouse=="LeftButton" then F:WarnFishingPole(F.selfAction) end
+        end)
+        button:SetScript("PostClick",function(_,mouse)
+            if F.combatQueueIcon and (InCombatLockdown() or F:IsDuelCombat()) then
+                F:EndIconCast(F.combatQueueIcon,mouse,false)
+            end
         end)
         button:SetAttribute("useOnKeyDown", true)
         button:SetAttribute("unit", "player")
         button:SetAttribute("checkselfcast", false)
         button:SetAttribute("checkfocuscast", false)
         button:SetAttribute("_onstate-combat", [[
-            for i = 0, 3 do
-                local prefix = i == 0 and "" or (i == 1 and "shift-" or (i == 2 and "ctrl-" or "alt-"))
-                for j = 1, 4 do
-                    local key = j == 1 and "type1" or (j == 2 and "spell1" or (j == 3 and "item1" or "macrotext1"))
-                    local attribute = prefix .. key
-                    if newstate == "combat" then
-                        self:SetAttribute(attribute, key == "type1" and "" or nil)
-                    else
-                        self:SetAttribute(attribute, self:GetAttribute("safe-" .. attribute))
-                    end
-                end
+            local source = newstate == "combat" and "combat-" or "safe-"
+            local configured = self:GetAttribute("combat-type1") ~= ""
+            for j = 1, 4 do
+                local key = j == 1 and "type1" or (j == 2 and "spell1" or (j == 3 and "item1" or "macrotext1"))
+                local value = self:GetAttribute(source .. key)
+                self:SetAttribute(key, value)
+                self:SetAttribute("*" .. key, configured and value or nil)
             end
         ]])
         RegisterStateDriver(button, "combat", "[combat] combat; safe")
         self.activate = button
     end
-    local action = self.selfAction
     local button = self.activate
+
+
+    local override = self.combatQueueIcon and self.combatQueueIcon.castAction
+    self:SetAction(button,"combat-",override)
+    local action = self:IsDuelCombat() and override or self.selfAction
     self:SetAction(button, "", action)
-    for _,prefix in ipairs({"shift-","ctrl-","alt-"}) do self:SetAction(button,prefix,nil) end
-    for _,prefix in ipairs({"","shift-","ctrl-","alt-"}) do
-        for _,key in ipairs({"type1","spell1","item1","macrotext1"}) do
-            button:SetAttribute("safe-"..prefix..key,button:GetAttribute(prefix..key))
-        end
+    self:SetAction(button, "*", override and action or nil)
+    for _,prefix in ipairs({"shift-","ctrl-","alt-"}) do
+        if override then button:SetAttribute(prefix.."type1",nil)
+        else button:SetAttribute(prefix.."type1","") end
+    end
+    for _,key in ipairs({"type1","spell1","item1","macrotext1"}) do
+        button:SetAttribute("safe-"..key,button:GetAttribute(key))
     end
 end
 function F:Print(message)
@@ -672,12 +681,13 @@ function F:UpdateRange(fromRefresh)
         if button.trinkLuffa then self:UpdateLuffaGlow(button) end
         self:UpdateDispelReminder(button)
         local combatIcon=combat and button.combatOnly
+        local shieldDim=combatIcon and button.shieldEntry and self:UpdateShieldCharges(button)
         local alpha=combatIcon and opacity or 1
         if combatIcon and alpha>0 and button.dispelReminders~=false and button.effects
             and (button.effects.cleanse or button.effects.purge) then
             self:SetDispelOpacity(button,alpha,locked,out or wrongType)
         else
-            button.visual:SetAlpha((out or wrongType) and alpha*.5 or alpha)
+            button.visual:SetAlpha((out or wrongType or shieldDim) and alpha*.5 or alpha)
         end
         if not locked and not button.isModifierPreview and not button.isQueueButton then
             local actionType=out and "" or (button:GetAttribute("buff-action") or "")
@@ -700,7 +710,7 @@ function F:UpdateRange(fromRefresh)
         local glow
         local queue=overlay.click.buffQueue
         if self.db.queueGlow and not combat and queue then
-            local action,_,_,square=self:SelectFrameQueueAction(queue,false,overlay.indicators.squares)
+            local action,_,_,square=self:SelectFrameQueueAction(queue,overlay.indicators.squares)
             if action and overlay.collapseBuffQueue and overlay.queueButton:IsVisible() then
                 glow=overlay.queueButton
             elseif square and square:IsVisible() then glow=square end
@@ -779,6 +789,10 @@ function F:EnsureIndicators(frame,indicators,needed)
                 local mouse=button.combatMouse==2 and "right" or button.combatMouse==3 and "middle"
                     or (button.combatMouse and button.combatMouse>=4 and "Mouse "..button.combatMouse) or "left"
                 GameTooltip:AddLine(button.combatModifier:upper().." + "..mouse.."-click this frame, or click this icon.",.8,.8,.8,true)
+            end
+            if button==F.combatQueueIcon then
+                local key=GetBindingKey and GetBindingKey("CLICK BuffRagActivateButton:LeftButton")
+                GameTooltip:AddLine(key and ("Self-buff queue key: "..key) or "Self-buff queue key unbound",.8,.8,.8)
             end
             if button.keybind then GameTooltip:AddLine("Keybind: "..button.keybind,.8,.8,.8)end
             if (not button.customItem or button.customParty) and button.buffUnit then
@@ -889,8 +903,7 @@ function F:CreateFrameQueueButton(frame,indicators)
         GameTooltip:SetOwner(square,"ANCHOR_RIGHT")
         GameTooltip:SetText("Buff queue",1,.82,0)
         GameTooltip:AddLine("Left-click to apply the next eligible queued buff to this unit.",.9,.9,.9,true)
-        GameTooltip:AddLine("Middle-click the unit frame to run the standard queue.",.9,.9,.9,true)
-        if F.db and F.db.bypassEnabled then GameTooltip:AddLine("Right-click to use only Bypass Q entries.",.9,.9,.9,true) end
+        GameTooltip:AddLine("You can also middle-click the unit frame.",.9,.9,.9,true)
         if square.nextQueueName then GameTooltip:AddLine("Next: "..square.nextQueueName,.8,.8,.8,true) end
         GameTooltip:Show()
     end)
@@ -1873,6 +1886,10 @@ events:SetScript("OnEvent", function(_, event, name, success, spellID)
         F.duelActive=nil
     end
     if event=="UNIT_PET" and (not public(name) or name~="player") then return end
+    if event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" or event=="PLAYER_ENTERING_WORLD"
+        or (event=="UNIT_AURA" and (not public(name) or name=="player")) then
+        F:InvalidateShieldCharges()
+    end
     local trackersChanged=false
     if event=="SKILL_LINES_CHANGED" or event=="MINIMAP_UPDATE_TRACKING" or (event=="PLAYER_REGEN_ENABLED" and F.trackersPending) then
         if InCombatLockdown() then
