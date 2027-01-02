@@ -110,7 +110,7 @@ function F:CreateLauncher()
         add('Self-buff queue: '..(#labels>0 and table.concat(labels,' / ') or 'Not bound'))
         local override=self.spells[self.db.combatQueueBuff]
         if override then
-            add('In-combat action: '..override.label..(self.combatQueueIcon and '' or ' (inactive)'))
+            add('Queue key in combat: '..override.label..(self.combatQueueIcon and '' or ' (inactive)'))
         end
         add('Frame queue: left-click the queue icon')
         add('Combat frame clicks',true)

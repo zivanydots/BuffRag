@@ -131,7 +131,7 @@ F.classCatalogues = {
     S("trackGiants", "Track Giants", {19882}, {selfOnly=true,kind="tracking",exclusive="tracking"}),
  },
  SHAMAN = {
-    S("lightningShield", "Lightning Shield", {10432,10431,10430,905,945,325,324}, {selfOnly=true,default=true,exclusive="elementalShield"}),
+    S("lightningShield", "Lightning Shield", {10432,10431,8134,945,905,325,324}, {selfOnly=true,default=true,exclusive="elementalShield"}),
     S("waterShield", "Water Shield", {408510}, {selfOnly=true,exclusive="elementalShield"}),
     S("waterBreathing", "Water Breathing", {131}),
     S("waterWalking", "Water Walking", {546}),

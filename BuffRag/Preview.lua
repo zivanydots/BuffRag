@@ -285,7 +285,8 @@ function F:ShowModifierPlacementPreview(row,frame,kind,mode,candidates)
         end
         if candidate then
             handle.ownerFrame,handle.ownerRow,handle.previewKind,handle.previewMode,handle.modifier=frame,row,kind,mode,modifier
-            handle:SetFrameLevel(frame:GetFrameLevel()+(fixedPortrait and 220 or 67)+index)
+
+            handle:SetFrameLevel(row:GetFrameLevel()+15+index)
             handle:SetSize(size,size)
             handle:SetAlpha(1)
             handle.label:SetText(modifier:upper())
@@ -453,10 +454,18 @@ function F:FrameLayout(frame,kind,mode)
     local sizeKey=mode=="combat" and self.combatFrameSizeKeys[kind] or nil
     return {placement=db[keys[1]],align=db[keys[2]],gap=db[keys[3]],size=db[sizeKey or keys[4]],offset=db[keys[5]],shift=db[keys[6]],grow=db[keys[7]],wrap=keys[8] and db[keys[8]],wrapDirection=keys[9] and db[keys[9]]}
 end
+
+
+
+local raisedPreviewKinds={target=true,focus=true,raidParty=true,raid=true}
+local function raisePreviewControl(control,level)
+    control:SetFrameStrata("HIGH")
+    control:SetFrameLevel(level)
+end
 local function iconPage(row,pager,index)
-    local page=CreateFrame("Frame",nil,pager,row.isPreviewRow and nil or "SecureHandlerBaseTemplate")
+    local page=CreateFrame("Frame",nil,pager,not row.isPreviewRow and "SecureHandlerBaseTemplate" or nil)
     page:SetAllPoints(pager)
-    local switch=CreateFrame("Button",nil,page,row.isPreviewRow and nil or "SecureHandlerClickTemplate")
+    local switch=CreateFrame("Button",nil,page,not row.isPreviewRow and "SecureHandlerClickTemplate" or nil)
     switch:RegisterForClicks("LeftButtonUp")
     switch.texture=switch:CreateTexture(nil,"BACKGROUND")
     switch.texture:SetAllPoints()
@@ -483,7 +492,7 @@ end
 local function iconPager(row)
     local pager=row.iconPager
     if pager then return pager end
-    pager=CreateFrame("Frame",nil,row,row.isPreviewRow and nil or "SecureHandlerStateTemplate")
+    pager=CreateFrame("Frame",nil,row,not row.isPreviewRow and "SecureHandlerStateTemplate" or nil)
     pager:SetAllPoints(row)
     pager.pages={}
     if not row.isPreviewRow then
@@ -529,6 +538,7 @@ function F:CollapseQueueIcons(buttons,limit,marker)
 end
 function F:LayoutIndicators(row, frame, isSelf, buttons, kind, mode)
     local config=self:FrameLayout(frame,kind,mode)
+    local previewLevel=row.isPreviewRow and raisedPreviewKinds[kind] and row:GetFrameLevel()+1
     local size=config.size
     for index,button in ipairs(buttons) do button.layoutIndex=index end
     local combat=buttons[1] and buttons[1].combatOnly and not buttons[1].outOfCombat
@@ -578,7 +588,11 @@ function F:LayoutIndicators(row, frame, isSelf, buttons, kind, mode)
                 switch:SetSize(size,size)
 
 
-                switch:SetFrameLevel(buttons[1] and buttons[1]:GetFrameLevel() or row:GetFrameLevel())
+                if previewLevel then
+                    raisePreviewControl(switch,previewLevel)
+                else
+                    switch:SetFrameLevel(buttons[1] and buttons[1]:GetFrameLevel() or row:GetFrameLevel())
+                end
                 switch:ClearAllPoints()
                 local slot=visible
                 local column=slot%columns
@@ -620,6 +634,8 @@ function F:LayoutIndicators(row, frame, isSelf, buttons, kind, mode)
         if pager and button:GetParent()~=pager.pages[pageIndex] then
             button:SetParent(pager.pages[pageIndex])
         end
+
+        if previewLevel then raisePreviewControl(button,previewLevel) end
         button:ClearAllPoints()
         button:SetSize(size,size)
         if button.text and (button.rankBadge or button.isQueueButton) then
@@ -1011,8 +1027,10 @@ function F:RefreshTestUI(excludedNameplate)
     local selected=window and window:IsShown() and window.kind
     local modifierStacks={}
     local function draw(frame,kind,unit,isSample)
-        local isSelf=kind=="self" or (not isSample and kind~="target" and kind~="focus" and F:IsSelf(unit))
-        local scope=(kind=="raidParty" and "party") or (isSelf and "self") or kind
+
+
+        local scope=isSample and (kind=="raidParty" and "party" or kind) or F:ScopeFor(unit,kind)
+        local isSelf=scope=="self"
         local row=self.previews[frame]
         if not row then
             row=CreateFrame("Frame",nil,UIParent); row:SetFrameStrata("MEDIUM"); row:SetFrameLevel(1); row:EnableMouse(false)
@@ -1024,11 +1042,7 @@ function F:RefreshTestUI(excludedNameplate)
         if row:GetScale()~=scale then row:SetScale(scale) end
         row.isPreviewRow=true
         if not drPreview then
-
-
-
-
-            local strata=(kind=="target" or kind=="focus") and "HIGH" or frame:GetFrameStrata()
+            local strata=raisedPreviewKinds[kind] and "HIGH" or frame:GetFrameStrata()
             local level=frame:GetFrameLevel()+205
             if row:GetFrameStrata()~=strata then row:SetFrameStrata(strata) end
             if row:GetFrameLevel()~=level then row:SetFrameLevel(level) end
@@ -1040,7 +1054,6 @@ function F:RefreshTestUI(excludedNameplate)
         if row.modifierHandles then
             for _,handle in pairs(row.modifierHandles) do handle:Hide() end
         end
-        local context=(kind=="target" or kind=="focus") and kind or scope
         local displayed={}
         local modifierCandidates={}
         local allocated=0
@@ -1133,9 +1146,9 @@ function F:RefreshTestUI(excludedNameplate)
         local collapsePreviewQueue=false
         if F.testMode=="buffs" then
             for _,key in ipairs(F.db.priority)do
-                local entry=F.spells[key]
-                local keep=context~="target"and context~="focus"and isSelf and F:KeepsEntry(entry)
-                if F:BuffRowEnabled(key)and(F:PreviewBuffEnabled(entry,scope)or keep)then
+                local entry=F:BuffRowEnabled(key) and F.spells[key]
+                local enabled=entry and F:PreviewBuffEnabled(entry,scope)
+                if enabled or (entry and isSelf and F:KeepsEntry(entry)) then
                     if entry.kind=="items"then
                         local itemProfile=(scope=="target" or scope=="focus") and scope.."Friendly" or scope
                         for index,item in ipairs(F.db.items)do
@@ -1146,19 +1159,13 @@ function F:RefreshTestUI(excludedNameplate)
                             end
                         end
                     elseif F:BuffAvailable(entry)then
-                        if keep and not F:PreviewBuffEnabled(entry,scope)then
-                            if entry.buffStockOnly then
-                                local candidate=F:CandidateForEntry(entry,unit,context)
-                                if candidate then
-                                    local queued=candidate.queue and F.db.standardQueue[key]~=false
-                                    buffIcon(key,nil,nil,true,candidate.spellID,nil,queued)
-                                end
-                            else
-                                local candidate=F:CreatedItemCandidate(entry,true,true)
-                                if candidate then
-                                    local queued=candidate.queue and F.db.standardQueue[key]~=false
-                                    buffIcon(key,nil,nil,true,candidate.spellID,nil,queued)
-                                end
+                        if not enabled then
+
+
+                            local candidate=F:CandidateForEntry(entry,unit,kind)
+                            if candidate then
+                                local queued=candidate.queue and F.db.standardQueue[key]~=false
+                                buffIcon(key,nil,nil,true,candidate.spellID,nil,queued)
                             end
                         else
                             local candidate=F:BuffCandidate(entry,unit,true)
@@ -1219,15 +1226,6 @@ function F:RefreshTestUI(excludedNameplate)
         for _,square in ipairs(displayed) do visible[square]=true end
         for _,square in ipairs(row.squares) do if not visible[square] then square:Hide() end end
         F:LayoutIndicators(row,frame,isSelf,displayed,layoutKind,F.testMode)
-        if not drPreview and (kind=="target" or kind=="focus") then
-
-
-
-            for _,square in ipairs(displayed) do
-                square:SetFrameStrata("HIGH")
-                square:SetFrameLevel(row:GetFrameLevel()+1)
-            end
-        end
 
         if canDrag and not drPreview and selected==layoutKind then
             local stack=self:ShowModifierPlacementPreview(row,frame,layoutKind,F.testMode,modifierCandidates)
@@ -1237,11 +1235,13 @@ function F:RefreshTestUI(excludedNameplate)
                 modifierStacks[#stack]=stacks
             end
         end
+
+        local arrangingGroup=canDrag and (kind=="party" or kind=="raidParty" or kind=="raid")
         for _,square in ipairs(displayed)do
             if square.customItem then F:UpdateCustomItemVisual(square)end
             local alpha=not row.sampleOnly and F.testMode=="combat" and F.db.combatOpacity/100 or 1
             local range
-            if not drPreview and not isSample and not row.sampleOnly then
+            if not drPreview and not isSample and not row.sampleOnly and not arrangingGroup then
                 if square.pet then
                     if C_SpellBook and C_SpellBook.IsSpellBookItemInRange and F:PetSpellSlotMatches(square)then
                         local ok,value=pcall(C_SpellBook.IsSpellBookItemInRange,square.petSlot,square.petBank,unit)

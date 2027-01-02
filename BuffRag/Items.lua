@@ -279,12 +279,14 @@ function F:CreateItemsPage(panel,page)
     local tableTop=90
     local content=F:CreateTableBody(page,tableTop,8)
     panel.itemContent=content
-    local cogX,columnStep=956,F.optionCheckboxSpacing
-    local enabledX=30
+    local reorderX,enabledX,columnStep=998,32,F.optionCheckboxSpacing
+    local queueX,queueLeft,link=F:AddQueueHeading(page,reorderX)
+    panel.itemQueueKeybind=link
+    local cogX=queueLeft-columnStep+(32-24)/2
     local combatX=enabledX+2*columnStep
     local iconX=combatX+60
-    local queueX=cogX-6*columnStep-(32-24)/2
-    local statusX=queueX-76
+    local scopeX=cogX-5*columnStep-(32-24)/2
+    local statusX=scopeX-76
     local nameWidth=statusX-iconX-34-10
     local function modeHeading(label,x,y)
         local heading=F:StyleOptionsTableHeading(text(label,x+(32-columnStep)/2,y,columnStep))
@@ -300,8 +302,7 @@ function F:CreateItemsPage(panel,page)
     F:FlexName(itemHeading,columnStep)
     F.flexNames[#F.flexNames].content=content
     F:FlexColumn(F:StyleOptionsTableHeading(text("Status",statusX,-64,65)))
-    F:AddCheckboxHeading(page,"Queue",queueX,-64)
-    F:AddFrameScopeHeadings(page,queueX+columnStep)
+    F:AddFrameScopeHeadings(page,scopeX)
     local hint=content.scroll:CreateFontString(nil,"OVERLAY","GameFontNormal")
     hint:SetText("Drop a bag item here.");hint:SetJustifyH("CENTER")
     hint:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",14,"")
@@ -328,6 +329,7 @@ function F:CreateItemsPage(panel,page)
         F:StyleOptionsTableRow(row,i)
         row.number=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
         row.number:SetPoint("LEFT",6,0); row.number:SetWidth(22); row.number:SetJustifyH("LEFT")
+        row.queue=F:CreateQueueCheckbox(row,queueX)
         for slot,column in ipairs({"enabled","buffVisible","combat"}) do
             row[column]=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
             row[column]:SetPoint("LEFT",enabledX+(slot-1)*columnStep,0)
@@ -343,15 +345,12 @@ function F:CreateItemsPage(panel,page)
             GameTooltip:Show()
         end)
         row.status=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); row.status:SetPoint("LEFT",statusX,0); row.status:SetWidth(65); row.status:SetJustifyH("LEFT")
-        for slot,column in ipairs({"queue","self","party","raid","target","focus"}) do
-            local checkbox=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
-            checkbox:SetPoint("LEFT",queueX+(slot-1)*columnStep,0)
-            F:FlexColumn(checkbox)
-            row[column]=checkbox
-        end
-        for _,scope in ipairs({"self","party","raid","target","focus"}) do
+        for slot,scope in ipairs({"self","party","raid","target","focus"}) do
             local key=scope
-            local check=row[key]
+            local check=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
+            check:SetPoint("LEFT",scopeX+(slot-1)*columnStep,0)
+            F:FlexColumn(check)
+            row[key]=check
             F:SetScopeTooltip(check,key)
             check:SetScript("OnClick",function()
                 local entry=F.db.items[row.itemIndex]
@@ -397,7 +396,7 @@ function F:CreateItemsPage(panel,page)
             local help=F:QueueHelp()
             if row.manualOnly then help="Apply permanent fishing line manually."
             elseif entry and entry.combat then help="Combat items are for manual use. Untick Combat Mode to queue this item." end
-            GameTooltip:SetOwner(row.queue,"ANCHOR_RIGHT"); GameTooltip:SetText("Queue")
+            GameTooltip:SetOwner(row.queue,"ANCHOR_LEFT"); GameTooltip:SetText("Add to queue")
             GameTooltip:AddLine(help,.8,.8,.8,true); GameTooltip:Show()
         end)
         row.queue:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -408,8 +407,8 @@ function F:CreateItemsPage(panel,page)
             local entry=F.db.items[row.itemIndex]
             if not InCombatLockdown() and entry and not entry.combat and not row.manualOnly then entry.queue=row.queue:GetChecked(); F:Refresh() end
         end)
-        row.up=F:CreateReorderArrow(row,998,-1,function() F:MoveCustomItem(row.itemIndex,-1) end)
-        row.down=F:CreateReorderArrow(row,1024,1,function() F:MoveCustomItem(row.itemIndex,1) end)
+        row.up=F:CreateReorderArrow(row,reorderX,-1,function() F:MoveCustomItem(row.itemIndex,-1) end)
+        row.down=F:CreateReorderArrow(row,reorderX+26,1,function() F:MoveCustomItem(row.itemIndex,1) end)
         row.remove=CreateFrame("Button",nil,row,"UIPanelButtonTemplate"); row.remove:SetSize(24,24); row.remove:SetPoint("LEFT",1054,0); row.remove:SetText("X")
         row.remove:SetScript("OnClick",function() F:RemoveCustomItem(row.itemIndex) end)
         row.remove:SetScript("OnEnter",function() GameTooltip:SetOwner(row.remove,"ANCHOR_RIGHT"); GameTooltip:SetText("Remove item"); GameTooltip:Show() end)
@@ -424,7 +423,7 @@ function F:CreateItemsPage(panel,page)
 
         F:FlexRow(row);F:FlexName(row.name,columnStep)
         F:FlexColumn(row.status)
-        for _,control in ipairs({row.buff,row.remove})do F:FlexColumn(control)end
+        for _,control in ipairs({row.buff,row.queue,row.remove})do F:FlexColumn(control)end
         rows[i]=row
     end
     function panel:UpdateItemRows()

@@ -1,7 +1,7 @@
 local _, F = ...
 function F:CreateBuffList(panel,page)
     self:AddPrimaryOptionsHeading(page,"Buffs",0,0)
-    self:FlexName(self:AddOptionsText(page,"Choose frames for each buff. Drag rows to set queue order.",0,-30,950))
+    self:AddOptionsText(page,"Choose frames for each buff. Drag rows to set queue order.",0,-30,420)
     local content=self:CreateTableBody(page,90,8)
     panel.buffContent=content
     local hasKeep=false
@@ -15,66 +15,62 @@ function F:CreateBuffList(panel,page)
     for _,entry in ipairs(self.catalogue) do if self:SupportsEarlyReapply(entry) then hasEarly=true; break end end
     local reorderX,columnStep=1029,self.optionCheckboxSpacing
     local checkboxWidth,checkboxInset=32,5
-    local lastCheckboxX=reorderX-columnStep-(checkboxWidth-18)/2
+    local queueX,queueLeft,link=self:AddQueueHeading(page,reorderX)
+    panel.buffQueueKeybind=link
+    local lastCheckboxX=queueLeft-columnStep
     local scopeX=lastCheckboxX-(hasKeep and 5 or 4)*columnStep
-    local iconX,nameX=36,70
+    local iconX=32+(checkboxWidth-26)/2
+    local nameX=iconX+34
 
 
     local dropdownGap=columnStep-checkboxWidth+checkboxInset
     local earlyWidth,handWidth=72,148
     local earlyX=scopeX-earlyWidth-dropdownGap
     local optionX=hasOptions and scopeX-handWidth-dropdownGap or earlyX
-    local queueX=optionX-dropdownGap-checkboxWidth
-    local queueWidth=2*columnStep
-    local nameWidth=optionX-queueWidth-nameX-8
-
-    local function centeredTitle(label,centerX,y)
-        local heading=self:StyleOptionsTableHeading(page:CreateFontString(nil,"OVERLAY"))
-        heading:SetText(label)
-        heading:SetPoint("TOP",page,"TOPLEFT",centerX,y)
-        self:FlexColumn(heading)
-        return heading
-    end
-    local queueHeading=centeredTitle("Queue",queueX+checkboxWidth/2,-54)
-    local link=CreateFrame("Button",nil,page)
-    link.columnWidth=queueWidth-8
-    link:SetSize(link.columnWidth,16)
-    link:SetPoint("TOPRIGHT",queueHeading,"BOTTOMRIGHT",0,0)
-    link.label=link:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    link:SetFontString(link.label)
-    link.label:SetPoint("RIGHT",link,"RIGHT",0,0)
-    link.label:SetSize(link:GetWidth(),14)
-    link.label:SetJustifyH("RIGHT")
-    link:SetScript("OnEnter",function()
-        link.label:SetTextColor(1,1,1)
-        GameTooltip:SetOwner(link,"ANCHOR_RIGHT")
-        GameTooltip:SetText(panel.keyboardHeading:GetText())
-        GameTooltip:AddLine(panel.bindingLabel:GetText(),1,1,1,true)
-        if F.combatQueueIcon then
-            GameTooltip:AddLine("In combat, cast "..F.combatQueueIcon.buffName.." on yourself.",1,.82,0,true)
+    local nameWidth=optionX-nameX-8
+    local combatLink=CreateFrame("Button",nil,page)
+    combatLink:SetPoint("TOPRIGHT",page,"TOPRIGHT",-50,-27)
+    combatLink:SetHeight(18)
+    combatLink.label=combatLink:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    combatLink:SetFontString(combatLink.label)
+    combatLink.label:SetPoint("RIGHT")
+    panel.buffCombatQueueLink=combatLink
+    local bound
+    function panel:UpdateCombatQueueLink(hasKey)
+        if hasKey~=nil then bound=hasKey end
+        local entry=F.spells[F.db.combatQueueBuff]
+        local value=entry and entry.label or "None"
+        if not entry then
+            combatLink.hint="Choose a spell to cast on yourself in combat."
+        elseif not F.db.combatClicks then
+            combatLink.hint="Enable Combat Mode to use "..value.." in combat."
+            value=value.." (Combat Mode off)"
+        elseif not bound then
+            combatLink.hint="Set a queue key to cast "..value.." on yourself in combat."
+            value=value.." (no key)"
+        elseif not F.combatQueueIcon then
+            combatLink.hint=value.." is currently unavailable."
+            value=value.." (inactive)"
+        else
+            combatLink.hint="In combat, it casts "..(F.combatQueueIcon.buffName or value).." on you."
         end
-        GameTooltip:AddLine("Click to open Buff Mode settings.",.8,.8,.8,true)
-        GameTooltip:Show()
-    end)
-    link:SetScript("OnLeave",function()
-        link.label:SetTextColor(1,.82,0)
-        GameTooltip:Hide()
-    end)
-    link:SetScript("OnClick",function()
-        if InCombatLockdown() then return end
-        GameTooltip:Hide()
-        local window=panel.globalSettings
-        if not window:IsShown() or window.selectedPage~=1 then F:ToggleGlobalSettings(1) end
-        window:Raise()
-    end)
-    panel.buffQueueKeybind=link
-    panel:UpdateBindingControl()
+        value="Queue key in combat: "..value
+        if combatLink:GetText()~=value then
+            combatLink:SetText(value)
+            combatLink:SetWidth(math.ceil(combatLink.label:GetUnboundedStringWidth())+4)
+        end
+    end
     local nameHeading=self:AddOptionsText(page,"Buff / Ability",iconX,-64,nameWidth+34)
     self:StyleOptionsTableHeading(nameHeading)
     nameHeading:SetJustifyH("CENTER")
     self:FlexName(nameHeading)
     self.flexNames[#self.flexNames].content=content
-    if hasEarly then centeredTitle("Reapply early",earlyX+earlyWidth/2,-64) end
+    if hasEarly then
+        local heading=self:StyleOptionsTableHeading(page:CreateFontString(nil,"OVERLAY"))
+        heading:SetText("Reapply early")
+        heading:SetPoint("TOP",page,"TOPLEFT",earlyX+earlyWidth/2,-64)
+        self:FlexColumn(heading)
+    end
     self:AddFrameScopeHeadings(page,scopeX)
     if hasKeep then panel.keepHeading=self:AddCheckboxHeading(page,"Keep\nin bag",lastCheckboxX,-54) end
     local rows={}
@@ -138,35 +134,34 @@ function F:CreateBuffList(panel,page)
                 end
             end)
         end
-        row.queue=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
-        row.queue:SetPoint("LEFT",queueX,0)
+        row.queue=F:CreateQueueCheckbox(row,queueX)
         row.queue:SetScript("OnClick",function()
             F:SetBuffQueue(row.key,row.queue:GetChecked())
         end)
         row.queue:SetScript("OnEnter",function()
-            GameTooltip:SetOwner(row.queue,"ANCHOR_RIGHT")
-            GameTooltip:SetText("Queue")
+            GameTooltip:SetOwner(row.queue,"ANCHOR_LEFT")
+            GameTooltip:SetText("Add to queue")
             GameTooltip:AddLine(F:QueueHelp(),.8,.8,.8,true)
             if F.spells[row.key].profession then GameTooltip:AddLine(gatheringHelp,.8,.8,.8,true) end
             if F.spells[row.key].queueRequiresSelf then
-                GameTooltip:AddLine("Queue checks Self automatically. Turn off Queue to change Self.",1,.82,0,true)
+                GameTooltip:AddLine("Adding this buff to the queue selects Self. Remove it from the queue to change Self.",1,.82,0,true)
             end
             GameTooltip:Show()
         end)
         row.queue:SetScript("OnLeave",function() GameTooltip:Hide() end)
         row.itemsEnabled=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
-        row.itemsEnabled:SetPoint("LEFT",reorderX-312,0)
+        row.itemsEnabled:SetPoint("LEFT",queueLeft-312,0)
         row.itemsEnabled.text:SetText("Show in Buff Mode")
         row.itemsEnabled:SetScript("OnClick",function() F:SetItemsEnabled(row.itemsEnabled:GetChecked()) end)
         row.itemsEnabled:SetScript("OnEnter",function()
             GameTooltip:SetOwner(row.itemsEnabled,"ANCHOR_RIGHT")
-            GameTooltip:SetText("Show in Buff Mode")
-            GameTooltip:AddLine("Show or hide all Bag Items outside combat, including queued items. Combat Mode is unchanged.",.8,.8,.8,true)
+            GameTooltip:SetText("Show Bag Items in Buff Mode")
+            GameTooltip:AddLine("Turn the group on or off outside combat. Your queue selections stay the same. Choose which items to queue on the Bag Items tab.",.8,.8,.8,true)
             GameTooltip:Show()
         end)
         row.itemsEnabled:SetScript("OnLeave",function() GameTooltip:Hide() end)
         row.collapseItems=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
-        row.collapseItems:SetPoint("LEFT",reorderX-124,0)
+        row.collapseItems:SetPoint("LEFT",queueLeft-124,0)
         row.collapseItems.text:SetText("One icon")
         row.collapseItems:SetScript("OnClick",function()
             F:SetCollapseBagItems(row.collapseItems:GetChecked())
@@ -223,6 +218,7 @@ function F:CreateBuffList(panel,page)
         rows[index]=row
     end
     function panel:UpdateBuffRows()
+        self:UpdateCombatQueueLink()
         local query=search.query or ""
         self.buffSearching=query~=""
         local visible,position={},0

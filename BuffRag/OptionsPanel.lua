@@ -129,6 +129,72 @@ function F:StyleOptionsTableHeading(heading)
     heading:SetTextColor(1,.82,0)
     return heading
 end
+function F:AddQueueHeading(page,reorderX)
+
+    local halfWidth=self.optionCheckboxSpacing+4
+    local center=reorderX-halfWidth
+    local heading=self:StyleOptionsTableHeading(page:CreateFontString(nil,"OVERLAY"))
+    heading:SetText("Add to queue")
+    heading:SetPoint("TOP",page,"TOPLEFT",center,-54)
+    self:FlexColumn(heading)
+    local link=CreateFrame("Button",nil,page)
+    link.heading=heading
+    link.columnWidth=2*self.optionCheckboxSpacing
+    link:SetSize(link.columnWidth,30)
+    link:SetPoint("TOP",heading,"TOP",0,0)
+    link.label=link:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    link:SetFontString(link.label)
+    link.label:SetPoint("TOP",heading,"BOTTOM",0,0)
+    link.label:SetSize(link.columnWidth,14)
+    link.label:SetJustifyH("CENTER")
+    return center-16,center-halfWidth,link
+end
+function F:CreateQueueCheckbox(row,x)
+    local check=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate")
+    check:SetPoint("LEFT",x,0)
+
+    local shade=check:CreateTexture(nil,"BACKGROUND",nil,-7)
+    shade:SetPoint("CENTER")
+    shade:SetSize(self.optionCheckboxSpacing+12,row:GetHeight())
+    shade:SetColorTexture(.25,.62,1,.12)
+    check.shade=shade
+    local tick=check:GetCheckedTexture()
+    tick:SetDesaturated(true)
+    tick:SetVertexColor(.4,.88,1)
+    return check
+end
+local function setupQueueLinks(panel)
+    local combatLink=panel.buffCombatQueueLink
+    local function showQueueHelp(button)
+        button.label:SetTextColor(1,1,1)
+        if button.heading then button.heading:SetTextColor(1,1,1) end
+        GameTooltip:SetOwner(button,"ANCHOR_LEFT")
+        GameTooltip:SetText(panel.keyboardHeading:GetText())
+        GameTooltip:AddLine(panel.queueBindingHint,1,1,1,true)
+        GameTooltip:AddLine("Outside combat, the key applies the next queued buff or item to you.",.9,.9,.9,true)
+        GameTooltip:AddLine(combatLink.hint,1,.82,0,true)
+        GameTooltip:AddLine("Click to open Buff Mode settings.",.8,.8,.8,true)
+        GameTooltip:Show()
+    end
+    local function hideQueueHelp(button)
+        button.label:SetTextColor(1,.82,0)
+        if button.heading then button.heading:SetTextColor(1,.82,0) end
+        GameTooltip:Hide()
+    end
+    local function openQueueSettings()
+        if InCombatLockdown() then return end
+        GameTooltip:Hide()
+        local window=panel.globalSettings
+        if not window:IsShown() or window.selectedPage~=1 then F:ToggleGlobalSettings(1) end
+        window:Raise()
+    end
+    for _,button in ipairs({panel.buffQueueKeybind,panel.itemQueueKeybind,combatLink}) do
+        button:SetScript("OnEnter",showQueueHelp)
+        button:SetScript("OnLeave",hideQueueHelp)
+        button:SetScript("OnClick",openQueueSettings)
+    end
+    panel:UpdateBindingControl()
+end
 function F:AddCheckboxHeading(page,label,x,y)
     local width=self.optionCheckboxSpacing
     local heading=self:AddOptionsText(page,label,x+(32-width)/2,y,width)
@@ -553,6 +619,7 @@ function F:CreateOptions()
     local buffs,pots,combat=pages[1],pages[2],pages[3]
     self:CreateItemsPage(panel,pots)
     self:CreateBuffList(panel,buffs)
+    setupQueueLinks(panel)
     self:CreateCombatPage(panel,combat)
     self:CreateResizeGrip(panel)
     self:ApplyWindowSize(self.db.windowWidth,self.db.windowHeight)

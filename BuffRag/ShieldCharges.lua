@@ -24,22 +24,13 @@ local function charges(aura)
 end
 
 local function readShield(self)
-    local snapshot=self:ReadHelpfulAuras("player")
-    local complete=snapshot.complete
-    for _,aura in ipairs(snapshot.auras) do
-        local id=aura.spellId
-        if not public(id) or type(id)~="number" then
-            complete=false
-        elseif shieldByID[id] then
-            return {key=shieldByID[id],count=charges(aura)}
-        end
+    local snapshot=self:CombatBuffSnapshot("player")
+    for id,key in pairs(shieldByID) do
+        local aura=snapshot.playerAuras[id]
+        if aura then return {key=key,count=charges(aura)} end
     end
 
-    return {missing=complete}
-end
-
-function F:InvalidateShieldCharges()
-    self.shieldSnapshot=nil
+    return {missing=snapshot.complete}
 end
 
 local function createBadge(button)
@@ -75,13 +66,15 @@ function F:PrepareShieldCharges(button,entry)
         button.text:SetPoint(entry and "TOPLEFT" or "CENTER")
     end
     button.shieldEntry=entry
+    local fontSize
     if entry then
         if not button.shieldCount then createBadge(button) end
         local size=self:FrameLayout(PlayerFrame,"self","combat").size
-        button.shieldCount:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",math.max(8,math.floor(size*.46)),"THICKOUTLINE")
+        fontSize=math.max(8,math.floor(size*.46))
+        button.shieldCount:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",fontSize,"THICKOUTLINE")
         button.shieldCount:SetAlpha(self.db.combatOpacity/100)
         button.shieldGlow:SetSize(size*1.55,size*1.55)
-        self:InvalidateShieldCharges()
+        self:InvalidateCombatBuffs("player")
     end
     if button.shieldCount then
         button.shieldCount:SetText("")
@@ -89,6 +82,7 @@ function F:PrepareShieldCharges(button,entry)
         button.shieldGlow:Hide()
         button.shieldValue=nil
     end
+    return fontSize
 end
 
 function F:UpdateShieldCharges(button)
@@ -117,5 +111,6 @@ function F:UpdateShieldCharges(button)
         button.shieldPulse:Stop()
         button.shieldGlow:Hide()
     end
-    return count~=nil and count>1
+    local restricted=not state.missing and not state.count and (not state.key or state.key==entry.key)
+    return count~=nil and count>1,restricted
 end

@@ -40,7 +40,9 @@ function F:IsCombatKeyReserved(key,ignoreItems)
     return false
 end
 
-local function keyStatus(self,key)
+
+
+function F:KeyBindingStatus(key)
     if not GetBindingAction then return end
     local action=GetBindingAction(key)
     local override=GetBindingAction(key,true)
@@ -48,6 +50,30 @@ local function keyStatus(self,key)
         and not (self.combatKeyActionNames and self.combatKeyActionNames[override])
         and not (self.itemKeyActionNames and self.itemKeyActionNames[override])
     return action and action~='' and action or nil,external
+end
+
+
+
+function F:RememberKeyOverride(key,action)
+    if not action then return end
+    self.keyOverrideSets=self.keyOverrideSets or {}
+    self.keyOverrideSets[key]=GetCurrentBindingSet()
+end
+
+function F:KeyOverrideMatches(key,expected,action)
+    return expected==action and self.keyOverrideSets and self.keyOverrideSets[key]==GetCurrentBindingSet()
+end
+
+function F:CollectKeyOverride(confirmed,key,expected)
+    local actual,external=self:KeyBindingStatus(key)
+    if external then return false,'Another addon is using '..key..'. Choose another key before saving.' end
+    if actual then
+        if not self:KeyOverrideMatches(key,expected,actual) then
+            return false,'WoW changed the binding for '..key..'. Set that key again before saving.'
+        end
+        confirmed[key]=actual
+    end
+    return true
 end
 
 function F:ValidateCombatKeybind(key,scope,chord,confirmedAction)
@@ -69,7 +95,7 @@ function F:ValidateCombatKeybind(key,scope,chord,confirmedAction)
             end
         end
     end
-    local action,external=keyStatus(self,chord)
+    local action,external=self:KeyBindingStatus(chord)
     if external then return false,'Another addon is using this shortcut. Choose another key.' end
     if action=='CLICK BuffRagActivateButton:LeftButton' then return false,'That key is reserved for the Buff Rag queue.' end
     if action and action~=confirmedAction then
@@ -85,24 +111,21 @@ function F:SetCombatKeybind(key,scope,chord,confirmedAction)
     if not valid then return false,reason,action end
     local frame=self:CombatFrameSettings(key,scope)
     frame.keybind,frame.keybindOverride=chord,action
+    self:RememberKeyOverride(chord,action)
     self:Refresh()
     return true
 end
 
-function F:CollectCombatKeyOverrides()
+function F:CollectCombatKeyOverrides(queueKey)
     local confirmed,frames={},{}
     if not self.editingOptions then return confirmed,frames end
     for key,row in pairs(self.db.combatRows) do
         for scope in pairs(keyUnits) do
             local frame=row.frames and row.frames[scope]
-            if frame and frame.keybind and frame.keybindOverride then
-                if self:CanBindCombatRow(self.combatCatalogue and self.combatCatalogue[key],scope) then
-                    local actual=GetBindingAction(frame.keybind)
-                    if actual==frame.keybindOverride then
-                        confirmed[frame.keybind]=actual
-                    elseif actual and actual~='' then
-                        return nil,'WoW changed a confirmed Combat shortcut. Set that key again before saving.'
-                    end
+            if frame and frame.keybind and frame.keybind~=queueKey and frame.keybindOverride then
+                if self.db.combatClicks and self:CanBindCombatRow(self.combatCatalogue and self.combatCatalogue[key],scope) then
+                    local ok,reason=self:CollectKeyOverride(confirmed,frame.keybind,frame.keybindOverride)
+                    if not ok then return nil,reason end
                 end
                 frames[#frames+1]=frame
             end
@@ -156,11 +179,11 @@ function F:SyncCombatKeybinds(bindings)
     end
     local keys={}
     for key,routes in pairs(bindings) do
-        local action,external=keyStatus(self,key)
+        local action,external=self:KeyBindingStatus(key)
         if not external then
             for _,context in ipairs(contexts) do
                 local route=routes[context]
-                if route and action and route.override~=action then routes[context]=nil end
+                if route and action and not self:KeyOverrideMatches(key,route.override,action) then routes[context]=nil end
             end
             for _,context in ipairs(contexts) do
                 if routes[context] then keys[#keys+1]=key;break end

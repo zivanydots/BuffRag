@@ -657,12 +657,15 @@ function F:ReportCombatSetup()
     end
     self:Print("Prepared self combat icons: "..#icons..". The buff queue runs outside combat.")
     local button=self.combatQueueIcon
-    self:Print("In-combat queue key action: "..(button and button.buffName or "None")..".")
+    self:Print("Queue key in combat: "..(button and button.buffName or "None")..".")
     local state=self.shieldSnapshot
     if state then
         local shield=state.key and self.spells[state.key]
         local detail=shield and (shield.label..", charges "..(state.count or "unavailable"))
             or (state.missing and "missing" or "aura data incomplete")
+        local native=button and button.shieldEntry and button.nativeBuff
+        if native and native.visible then detail=detail..", Blizzard charge display active"
+        elseif native and native.failed then detail=detail..", Blizzard charge display unavailable" end
         self:Print("Shield status: "..detail..".")
     end
 end

@@ -144,125 +144,279 @@ end
 local function currentKeys()
     return GetBindingKey and {GetBindingKey(bindingAction)} or {}
 end
-function F:BindingDirty()
-    if not self.bindingDraft then return false end
-    local actual=currentKeys()
-    if #actual~=#self.bindingDraft.keys then return true end
-    for index,key in ipairs(actual) do if key~=self.bindingDraft.keys[index] then return true end end
-    return false
+local function sameKeys(a,b)
+    if #a~=#b then return false end
+    for index,key in ipairs(a) do if key~=b[index] then return false end end
+    return true
 end
-function F:StageBuffRagBinding(key)
+function F:BindingDirty()
+    local draft=self.bindingDraft
+    return draft~=nil and (draft.confirmed~=nil or not sameKeys(currentKeys(),draft.keys))
+end
+
+local function assignmentWarning(display,names)
+    local prefix=display.." is assigned to "
+    local labels=table.concat(names,", ")
+    if #prefix+#labels<=64 then return prefix..labels.."." end
+    local suffix=#names>1 and (" and "..(#names-1).." more") or ""
+    local name=names[1]
+    local room=math.max(4,64-#prefix-#suffix)
+    if #name>room then
+
+
+        name=name:sub(1,room-2):gsub("[^\128-\191][\128-\191]*$","").."..."
+        if suffix=="" then return prefix..name end
+    end
+    return prefix..name..suffix.."."
+end
+
+
+
+local function queueKeyConflict(self,key)
+    if not key then return end
+    local action,external=self:KeyBindingStatus(key)
+    local display=GetBindingText and GetBindingText(key,true) or key
+    if external then return nil,display.." is controlled by another addon. Choose another key." end
+    local ids,names,owners={},{},{}
+    if action and action~=bindingAction then
+        ids[1]="wow:"..action
+        names[1]=GetBindingName and GetBindingName(action) or _G["BINDING_NAME_"..action] or action
+    end
+    for id,row in pairs(self.db.combatRows or {}) do
+        for scope,frame in pairs(row.frames or {}) do
+            if frame.keybind==key and self:CombatKeyUnit(scope) then
+                local group=self.combatCatalogue and self.combatCatalogue[id]
+                ids[#ids+1]="spell:"..id..":"..scope
+                names[#names+1]=group and group.name or id
+                owners[#owners+1]={frame=frame}
+            end
+        end
+    end
+    for _,item in ipairs(self.db.items or {}) do
+        for scope,binding in pairs(item.keybinds or {}) do
+            if binding.key==key then
+                ids[#ids+1]="item:"..item.id..":"..scope
+                names[#names+1]=C_Item.GetItemNameByID and C_Item.GetItemNameByID(item.id) or ("Item #"..item.id)
+                owners[#owners+1]={bindings=item.keybinds,scope=scope}
+            end
+        end
+    end
+    if #ids==0 then return end
+
+    table.sort(ids)
+    local token=key.."\n"..GetCurrentBindingSet().."\n"..table.concat(ids,"\n")
+    return token,assignmentWarning(display,names),owners
+end
+function F:StageBuffRagBinding(key,confirmation)
     if InCombatLockdown() or not self.editingOptions then return false,"Edit bindings outside combat." end
-    local action=key and GetBindingAction(key)
-    if action and action~="" and action~=bindingAction then return false,"That key is already bound. Choose another key." end
-    if key and self:IsCombatKeyReserved(key) then return false,"That key is already assigned to a Buff Rag action." end
-    local old=self.bindingDraft and self.bindingDraft.keys or currentKeys()
+    local token,reason=queueKeyConflict(self,key)
+    if reason and (not token or token~=confirmation) then return false,reason,token end
+    local original,set=currentKeys(),GetCurrentBindingSet()
+    local draft=self.bindingDraft
+    local old=draft and draft.set==set and sameKeys(original,draft.original) and draft.keys or original
     local keys={}
     if key then
         keys[1]=key
         for index=2,#old do if old[index]~=key then keys[#keys+1]=old[index] end end
     end
-    self.bindingDraft={keys=keys,set=GetCurrentBindingSet()}
+    self.bindingDraft={keys=keys,set=set,original=original,confirmed=token}
     self:UpdateSaveButton()
     if self.options.UpdateBindingControl then self.options:UpdateBindingControl() end
     return true
 end
+local function writeBindings(unbind,queue)
+    local set=GetCurrentBindingSet()
+    local previous={}
+    for key in pairs(unbind) do previous[key]=GetBindingAction(key) or "" end
+    if queue then
+        for _,key in ipairs(queue.keys) do previous[key]=GetBindingAction(key) or "" end
+    end
+    local function apply()
+        for key in pairs(unbind) do
+            if not SetBinding(key) then return false end
+        end
+
+
+        if queue then
+            for _,key in ipairs(queue.keys) do
+                if not SetBindingClick(key,"BuffRagActivateButton","LeftButton") then return false end
+            end
+        end
+        return SaveBindings(set)~=false
+    end
+    local ok,saved=pcall(apply)
+    if ok and saved then return true end
+
+
+
+    local restored=true
+    local function restore(key,action)
+        local called,changed=pcall(SetBinding,key,action)
+        if not called or not changed then restored=false end
+    end
+    for key,action in pairs(previous) do
+        if action~=bindingAction and (GetBindingAction(key) or "")~=action then
+            restore(key,action~="" and action or nil)
+        end
+    end
+    if queue and not sameKeys(currentKeys(),queue.original) then
+        for _,key in ipairs(queue.original) do
+            if GetBindingAction(key)==bindingAction then restore(key) end
+        end
+        for _,key in ipairs(queue.original) do restore(key,bindingAction) end
+    end
+    if not restored then return false,"WoW couldn't restore all keybinds. Check your keybindings before retrying." end
+    return false,"WoW couldn't save the keybind changes. Check your keybinds and try again."
+end
 function F:SaveOptionBindings()
-    local confirmed,frames=self:CollectCombatKeyOverrides()
+    local draft=self:BindingDirty() and self.bindingDraft
+    local queueKey=draft and draft.keys[1]
+    local owners
+    if draft then
+        if GetCurrentBindingSet()~=draft.set or not sameKeys(currentKeys(),draft.original) then
+            return false,"WoW changed the queue bindings. Set the shortcut again."
+        end
+        local token,reason,matches=queueKeyConflict(self,queueKey)
+        if reason and not token then return false,reason end
+        if token~=draft.confirmed then return false,"The key assignment changed. Set the shortcut again." end
+        owners=matches
+    end
+    local confirmed,frames=self:CollectCombatKeyOverrides(queueKey)
     if not confirmed then return false,frames end
-    local itemConfirmed,itemBindings=self:CollectItemKeyOverrides()
+    local itemConfirmed,itemBindings=self:CollectItemKeyOverrides(queueKey)
     if not itemConfirmed then return false,itemBindings end
     for key,action in pairs(itemConfirmed) do
         if confirmed[key] and confirmed[key]~=action then return false,'A Combat and item shortcut share the same key.' end
         confirmed[key]=action
     end
     for _,binding in ipairs(itemBindings) do frames[#frames+1]=binding end
-    local unbind,bind={},{}
+    local unbind={}
     for key in pairs(confirmed) do unbind[key]=true end
-    if self:BindingDirty() then
-        local draft=self.bindingDraft
-        if GetCurrentBindingSet()~=draft.set then return false,"WoW changed the binding profile. Set the buff shortcut again." end
-        for _,key in ipairs(currentKeys()) do unbind[key]=true end
+    local queue=draft and not sameKeys(draft.original,draft.keys) and draft
+    if queue then
+        for _,key in ipairs(queue.original) do unbind[key]=true end
         for _,key in ipairs(draft.keys) do
             local action=GetBindingAction(key)
-            if confirmed[key] or (action and action~="" and action~=bindingAction) then
-                return false,"The buff shortcut is now assigned to another action. Choose another key."
+            if confirmed[key] or (key~=queueKey and action~=bindingAction) then
+                return false,"The buff shortcut changed. Set it again before saving."
             end
-            unbind[key]=nil
-            if action~=bindingAction then bind[key]=true end
         end
     end
-    if next(unbind) or next(bind) then
-        local previous={}
-        local function change(key,queue)
-            previous[key]=GetBindingAction(key) or ""
-            if queue then return SetBindingClick(key,"BuffRagActivateButton","LeftButton") end
-            return SetBinding(key)
-        end
-        local function restore()
-            for key,action in pairs(previous) do SetBinding(key,action~="" and action or nil) end
-            return false,"WoW couldn't save the keybind changes. Check your keybinds and try again."
-        end
-        for key in pairs(unbind) do if not change(key,false) then return restore() end end
-        for key in pairs(bind) do if not change(key,true) then return restore() end end
-        if SaveBindings(GetCurrentBindingSet())==false then return restore() end
+    if next(unbind) or queue then
+        local ok,reason=writeBindings(unbind,queue)
+        if not ok then return false,reason end
     end
     for _,frame in ipairs(frames) do frame.keybindOverride=nil end
+    self.keyOverrideSets=nil
     self.bindingDraft=nil
+
+    if owners and #owners>0 then
+        for _,owner in ipairs(owners) do
+            if owner.frame then owner.frame.keybind,owner.frame.keybindOverride=nil,nil
+            else owner.bindings[owner.scope]=nil end
+        end
+        self:Refresh()
+    end
     return true
 end
 function F:CreateBindingControls(panel,page,top)
-    top=top or -174
-    panel.keyboardHeading=F:AddOptionsHeading(page,"Self-buff queue keybind",0,top,464)
-    local description=F:AddOptionsText(page,"Use the queue outside combat. In combat, cast the selected self-buff.",0,top-27,450)
-    local label=F:AddOptionsText(page,"",0,top-49,228)
-    local status=F:AddOptionsText(page,"",0,top-108,450)
+    panel.keyboardHeading=F:AddOptionsHeading(page,"Self-buff queue keybind",0,top,440)
+    local label=F:AddOptionsText(page,"",0,top-27,198)
+    local description=F:AddOptionsText(page,"",0,top-77,428)
+    local status=F:AddOptionsText(page,"",0,top-77,428)
     local capture=CreateFrame("Button","BuffRagSetBinding",page,"UIPanelButtonTemplate")
-    capture:SetPoint("TOPLEFT",0,top-76); capture:SetSize(106,26); capture:SetText("Set binding")
+    capture:SetPoint("TOPLEFT",0,top-44);capture:SetSize(114,24)
     capture:EnableKeyboard(false)
+    local idleLabel="Set key"
     local clear=CreateFrame("Button","BuffRagClearBinding",page,"UIPanelButtonTemplate")
-    clear:SetPoint("TOPLEFT",114,top-76); clear:SetSize(114,26); clear:SetText("Clear bindings")
+    clear:SetPoint("TOPLEFT",120,top-44);clear:SetSize(76,24);clear:SetText("Clear")
+    self:SetOptionsTooltip(clear,"Clear queue keys","Remove all shortcuts for the self-buff queue when you save.")
+    local function setStatus(value,warning)
+        status:SetText(value or "")
+        status:SetTextColor(1,warning and .53 or .82,warning and .18 or 0)
+        description:SetShown(not value)
+    end
     function panel:UpdateBindingControl()
         local keys=F.bindingDraft and F.bindingDraft.keys or currentKeys()
         local labels={}
         for _,key in ipairs(keys) do labels[#labels+1]=GetBindingText and GetBindingText(key) or key end
         local bindingText=table.concat(labels," / ")
-        label:SetText("Current: "..(#labels>0 and bindingText or "Not bound")..(F:BindingDirty() and " (unsaved)" or ""))
+        local dirty=F:BindingDirty()
+        label:SetText("Key: "..(keys[1] and bindingText or "Not bound")..(dirty and " (unsaved)" or ""))
+        if keys[1] and label:GetUnboundedStringWidth()>label:GetWidth() then
+            label:SetText("Key: "..(GetBindingText and GetBindingText(keys[1],true) or keys[1])..(#keys>1 and " +"..(#keys-1) or ""))
+        end
+        label:SetTextColor(1,dirty and .82 or 1,dirty and 0 or 1)
+        idleLabel=keys[1] and "Change key" or "Set key"
+        if not capture.capturing then capture:SetText(idleLabel) end
+        local hint="In combat, the key is inactive. Choose a spell above to use it."
+        if not F.db.combatClicks then
+            hint="Enable Combat Mode to use this key in combat."
+        elseif self.hasQueueChoices==false then
+            hint="You haven't learned a self-buff you can use in combat yet."
+        elseif F.db.combatQueueBuff and not self.queueChoiceName then
+            hint="The selected combat spell is unavailable. Choose another spell."
+        elseif self.queueChoiceName then
+            hint="In combat, "..(keys[1] and "the same key casts " or "a bound key will cast ")..self.queueChoiceName.." on you."
+        end
+        description:SetText("Outside combat, the key applies your next queued buff or item.\n"..hint)
+        if self.UpdateCombatQueueLink then self:UpdateCombatQueueLink(keys[1]~=nil) end
         local link=self.buffQueueKeybind
         if link then
-            link:SetText(#labels>0 and "Keybind: "..bindingText or "(keybind)")
+            self.queueBindingHint="Key: "..(keys[1] and bindingText or "Not bound")..(dirty and " (unsaved)" or "")
+            link:SetText(#labels>0 and "Keybind: "..bindingText or "Set keybind")
             if keys[1] and link.label:GetUnboundedStringWidth()>link.columnWidth then
-                link:SetText("Keybind: "..(GetBindingText and GetBindingText(keys[1],true) or keys[1]))
-            end
 
-            local width=math.max(link.columnWidth,math.ceil(link.label:GetUnboundedStringWidth()))
-            link:SetWidth(width)
-            link.label:SetWidth(width)
+                link:SetText(GetBindingText and GetBindingText(keys[1],true) or keys[1])
+                if link.label:GetUnboundedStringWidth()>link.columnWidth then link:SetText("Keybind...") end
+            end
+            self.itemQueueKeybind:SetText(link:GetText())
         end
         capture:SetEnabled(not InCombatLockdown()); clear:SetEnabled(not InCombatLockdown() and #keys>0)
     end
     function panel:CancelBindingCapture()
-        capture.capturing=false; capture:EnableKeyboard(false); capture:SetText("Set binding"); status:SetText("")
+        capture.capturing=false
+        capture.confirmation,capture.confirmChord,capture.heldKey=nil,nil,nil
+        capture:EnableKeyboard(false)
+        setStatus(nil)
+        capture:SetText(idleLabel)
     end
     capture:SetScript("OnClick",function()
         if InCombatLockdown() then return end
+        if capture.capturing then panel:CancelBindingCapture();return end
         if panel.CancelCombatKeyCapture then panel:CancelCombatKeyCapture() end
-        if capture.capturing then panel:CancelBindingCapture(); return end
+        if panel.CancelItemKeyCapture then panel:CancelItemKeyCapture() end
+        if panel.buffSearch then panel.buffSearch:ClearFocus() end
+        if panel.combatSearch then panel.combatSearch:ClearFocus() end
+        if panel.itemSearch then panel.itemSearch:ClearFocus() end
         capture.capturing=true; capture:EnableKeyboard(true); capture:SetPropagateKeyboardInput(false)
-        capture:SetText("Press a key..."); status:SetText("Press a key with optional Shift, Ctrl or Alt. Escape cancels.")
+        capture:SetText("Cancel")
+        setStatus("Press a key, optionally with Shift, Ctrl or Alt. Esc cancels.")
     end)
-    capture:SetScript("OnKeyDown",function(_,key)
+    capture:SetScript("OnKeyDown",function(_,pressed)
         if not capture.capturing then return end
-        if InCombatLockdown() or key=="ESCAPE" then panel:CancelBindingCapture(); return end
-        if IsKeyPressIgnoredForBinding(key) then return end
+        if InCombatLockdown() or pressed=="ESCAPE" then panel:CancelBindingCapture(); return end
+        local key=GetConvertedKeyOrButton and GetConvertedKeyOrButton(pressed) or pressed
+        if IsKeyPressIgnoredForBinding(key) or capture.heldKey==key then return end
         local chord=CreateKeyChordStringUsingMetaKeyState(key)
-        local ok,reason=F:StageBuffRagBinding(chord)
-        if ok then panel:CancelBindingCapture() else status:SetText(reason) end
+        if not chord or chord=="" then return end
+        local token=capture.confirmChord==chord and capture.confirmation or nil
+        local ok,reason,confirmation=F:StageBuffRagBinding(chord,token)
+        if ok then panel:CancelBindingCapture();return end
+
+        capture.heldKey=key
+        capture.confirmChord,capture.confirmation=chord,confirmation
+        if confirmation then reason=reason.."\nPress the same key again to reassign it on Save. Esc cancels." end
+        setStatus(reason,true)
+    end)
+    capture:SetScript("OnKeyUp",function(_,pressed)
+        local key=GetConvertedKeyOrButton and GetConvertedKeyOrButton(pressed) or pressed
+        if capture.heldKey==key then capture.heldKey=nil end
     end)
     clear:SetScript("OnClick",function() panel:CancelBindingCapture(); F:StageBuffRagBinding(nil) end)
     capture:RegisterEvent("UPDATE_BINDINGS"); capture:RegisterEvent("PLAYER_REGEN_DISABLED")
     capture:SetScript("OnEvent",function(_,event)
-        if event=="PLAYER_REGEN_DISABLED" then panel:CancelBindingCapture() end
+        if capture.capturing then panel:CancelBindingCapture() end
         panel:UpdateBindingControl(); F:UpdateSaveButton()
     end)
     panel.bindingLabel,panel.bindingStatus,panel.bindingCapture=label,status,capture

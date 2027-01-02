@@ -28,7 +28,8 @@ function F:ValidateItemKeybind(id,scope,key,confirmedAction)
     for _,draft in ipairs(self.bindingDraft and self.bindingDraft.keys or {}) do
         if draft==key then return false,'That key is reserved for the Buff Rag queue.' end
     end
-    if GetBindingAction and GetBindingAction(key)==queueAction then return false,'That key is reserved for the Buff Rag queue.' end
+    local action,external=self:KeyBindingStatus(key)
+    if action==queueAction then return false,'That key is reserved for the Buff Rag queue.' end
     if self:IsCombatKeyReserved(key,true) then return false,'That key is assigned to a Combat ability.' end
     for _,other in ipairs(self.db.items) do
         for otherScope,binding in pairs(other.keybinds or {}) do
@@ -37,11 +38,7 @@ function F:ValidateItemKeybind(id,scope,key,confirmedAction)
             end
         end
     end
-    local action=GetBindingAction and GetBindingAction(key) or nil
-    local override=GetBindingAction and GetBindingAction(key,true) or nil
-    if override and override~='' and override~=action
-        and not (self.combatKeyActionNames and self.combatKeyActionNames[override])
-        and not (self.itemKeyActionNames and self.itemKeyActionNames[override]) then
+    if external then
         return false,'Another addon is using this shortcut. Choose another key.'
     end
     if action and action~='' and action~=confirmedAction then
@@ -58,19 +55,21 @@ function F:SetItemKeybind(id,scope,key,confirmedAction)
     local entry=self:FindCustomItem(id)
     entry.keybinds=entry.keybinds or {}
     entry.keybinds[scope]=key and {key=key,keybindOverride=action} or nil
+    self:RememberKeyOverride(key,action)
     self:Refresh()
     return true
 end
 
-function F:CollectItemKeyOverrides()
+function F:CollectItemKeyOverrides(queueKey)
     local confirmed,bindings={},{}
     if not self.editingOptions then return confirmed,bindings end
     for _,entry in ipairs(self.db.items) do
-        for _,binding in pairs(entry.keybinds or {}) do
-            if binding.keybindOverride then
-                local actual=GetBindingAction(binding.key)
-                if actual==binding.keybindOverride then confirmed[binding.key]=actual
-                elseif actual and actual~='' then return nil,'WoW changed a confirmed item shortcut. Set that key again before saving.' end
+        for scope,binding in pairs(entry.keybinds or {}) do
+            if binding.key~=queueKey and binding.keybindOverride then
+                if self:ItemKeyScopeAvailable(entry,scope) then
+                    local ok,reason=self:CollectKeyOverride(confirmed,binding.key,binding.keybindOverride)
+                    if not ok then return nil,reason end
+                end
                 bindings[#bindings+1]=binding
             end
         end
@@ -115,12 +114,8 @@ function F:SyncItemKeybinds()
             if binding and not hidden and self:ItemKeyScopeAvailable(entry,scope,category)
                 and not self:IsCombatKeyReserved(binding.key,true) then
                 local key=binding.key
-                local action=GetBindingAction and GetBindingAction(key) or nil
-                local override=GetBindingAction and GetBindingAction(key,true) or nil
-                local external=override and override~='' and override~=action
-                    and not (self.combatKeyActionNames and self.combatKeyActionNames[override])
-                    and not (self.itemKeyActionNames and self.itemKeyActionNames[override])
-                if not external and (not action or action=='' or binding.keybindOverride==action) then
+                local action,external=self:KeyBindingStatus(key)
+                if not external and (not action or self:KeyOverrideMatches(key,binding.keybindOverride,action)) then
                     active[#active+1]={key=key,macro=self:ItemKeyMacro(entry,scope,category),
                         mainHandItem=category.useOn=='mainhand' and entry.id or nil,
                         combat=entry.combat and self.db.combatClicks,buff=entry.buffVisible and self.db.itemsEnabled}

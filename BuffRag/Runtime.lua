@@ -648,19 +648,27 @@ function F:BuffCandidate(entry,unit,prepare,chosenRank)
     else name,id,rankBadge,useID=buffSpellForUnit(self,entry,unit,prepare) end
     if not id or entry.passive or (C_Spell.IsSpellPassive and C_Spell.IsSpellPassive(id)) then return end
     local kind=entry.kind
-    if kind=="petSacrifice" and not prepare then
-        local exists=UnitExists("pet")
-        if not public(exists) or not exists then return end
-        local dead=UnitIsDeadOrGhost("pet")
-        if not public(dead) or dead then return end
-    end
     local ready,onCooldown=true,false
     if not prepare then ready,onCooldown=self:SpellReady(id) end
     if onCooldown and (entry.cooldownLimited or entry.singleRecipient or entry.hideOnCooldown) then return end
     if not prepare and entry.singleRecipient and self:SingleRecipientActive(entry) then return end
     local result={key=entry.key,name=name,spellID=id,rankBadge=rankBadge,unit=unit,ready=ready,queue=not entry.manual}
     result.manualRecipient=entry.singleRecipient==true
-    if kind=="tracking" then
+    if kind=="petSacrifice" and not prepare then
+
+
+        if self:FamilyActive(entry,"player") then return end
+        local exists=UnitExists("pet")
+        if not public(exists) then return end
+        local dead=exists and UnitIsDeadOrGhost("pet")
+        if not public(dead) then return end
+        if not exists or dead then
+            result.needsDemon=true
+            result.ready,result.queue=false,false
+            result.action={type=""}
+            return result
+        end
+    elseif kind=="tracking" then
         if not prepare then
             local active,otherGathering=self:Tracking(name,entry)
             if active then return end
@@ -937,6 +945,9 @@ function F:Refresh(triggers)
     self:Discover()
     if perf then self:MarkPerfRefresh(perf,"frameDiscovery") end
     self.refreshUnits,self.refreshUnitGUIDs={},{}
+    if self.spells.demonicSacrifice and self:EntryEnabled("demonicSacrifice","player") then
+        self:RememberRefreshUnit("pet")
+    end
     self.refreshSpellUsability={}
     self.selfAction,self.combatQueueIcon=nil,nil
     local combatRows,keybinds={},{}
@@ -1037,10 +1048,11 @@ function F:Refresh(triggers)
 
             if square.trinkLuffa~=candidate.trinkLuffa then self:PrepareLuffaIcon(square,candidate.trinkLuffa) end
             local tooltip=candidate.trinkLuffa and self.UpdateLuffaTooltip or nil
-            if square.UpdateTooltip~=tooltip then
+            if square.UpdateTooltip~=tooltip or square.needsDemon~=candidate.needsDemon then
                 if GameTooltip:GetOwner()==square then GameTooltip:Hide() end
                 square.UpdateTooltip=tooltip
             end
+            square.needsDemon=candidate.needsDemon
             square.buffKey,square.buffName,square.buffUnit=candidate.key,candidate.name,candidate.unit
             square.buffSpellID=candidate.spellID
             square.combatOnly=candidate.combatOnly==true
@@ -1059,7 +1071,9 @@ function F:Refresh(triggers)
             square.queueCollapsible=index<=normalCount and candidate.action.type~="" and not candidate.itemMissing
                 and candidate.queue or false
             square.pet,square.petSlot,square.petBank=candidate.pet,candidate.petSlot,candidate.petBank
-            square:SetAlpha(1); square.visual:SetAlpha(1)
+
+
+            square:SetAlpha(1); square.visual:SetAlpha(square.needsDemon and .5 or 1)
             square.rangeItem=not self:IsSelf(candidate.unit) and candidate.itemID or nil
             square.customItem,square.itemIndex=candidate.customItem,candidate.itemIndex
             square.itemMissing=candidate.itemMissing or candidate.action.type==""
@@ -1082,12 +1096,9 @@ function F:Refresh(triggers)
             if candidate.rankBadge then square.text:SetText("R"..candidate.rankBadge) end
             local combatOnly=square.combatOnly and not square.cleanupOnly and not square.outOfCombat
             local modifierAction=square.combatOnly and square.combatModifier~=nil
-            if frame==PlayerFrame and combatOnly and not modifierAction then
-                if candidate.combatQueue then self.combatQueueIcon=square end
-                self:PrepareShieldCharges(square,self.spells[candidate.key])
-            elseif square.shieldEntry then
-                self:PrepareShieldCharges(square,nil)
-            end
+            if frame==PlayerFrame and candidate.combatQueue then self.combatQueueIcon=square end
+            local buff=combatOnly and not modifierAction and candidate.targetRule~="enemy" and self.spells[candidate.key]
+            self:PrepareCombatBuff(square,buff or nil)
             if square.nativeDispel or (combatOnly and square.effects and (square.effects.cleanse or square.effects.purge)) then
 
 
@@ -1270,7 +1281,7 @@ function F:Refresh(triggers)
         end
         for index=#candidates+1,#overlay.indicators.squares do
             local square=overlay.indicators.squares[index]
-            if square.shieldEntry then self:PrepareShieldCharges(square,nil) end
+            if square.combatBuff then self:PrepareCombatBuff(square,nil) end
             if square.trinkLuffa then
                 self:PrepareLuffaIcon(square,nil)
                 square.UpdateTooltip=nil

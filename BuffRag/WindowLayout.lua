@@ -24,6 +24,7 @@ end
 function F:LayoutListColumns(force)
     local combat=self.db.combatClicks
     local width=self.options:GetWidth()
+    local extra=width-1160
     local changed=force or self.combatColumnLayout~=combat
     self.combatColumnLayout=combat
     for _,content in ipairs(self.optionContents or {})do
@@ -39,7 +40,6 @@ function F:LayoutListColumns(force)
         end
     end
     if not changed then return end
-    local extra=width-1160
     for _,entry in ipairs(self.flexColumns or {})do
         local shift=hiddenColumnShift(entry,combat)
         entry.region:SetPoint(entry.point,entry.parent,entry.relative,entry.x+extra+shift,entry.y)

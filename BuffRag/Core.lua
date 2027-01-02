@@ -1,6 +1,6 @@
 local _, F = ...
 BuffRag = F
-F.version = "0.2.76"
+F.version = "0.2.77"
 F.headerHeight = 72
 F.itemsIcon = "Interface\\Icons\\INV_Misc_Bag_08"
 F.maxIndicators = 15
@@ -681,13 +681,13 @@ function F:UpdateRange(fromRefresh)
         if button.trinkLuffa then self:UpdateLuffaGlow(button) end
         self:UpdateDispelReminder(button)
         local combatIcon=combat and button.combatOnly
-        local shieldDim=combatIcon and button.shieldEntry and self:UpdateShieldCharges(button)
         local alpha=combatIcon and opacity or 1
+        local buffDim=combatIcon and button.combatBuff and self:UpdateCombatBuff(button,out or wrongType,alpha)
         if combatIcon and alpha>0 and button.dispelReminders~=false and button.effects
             and (button.effects.cleanse or button.effects.purge) then
             self:SetDispelOpacity(button,alpha,locked,out or wrongType)
         else
-            button.visual:SetAlpha((out or wrongType or shieldDim) and alpha*.5 or alpha)
+            button.visual:SetAlpha((out or wrongType or buffDim or button.needsDemon) and alpha*.5 or alpha)
         end
         if not locked and not button.isModifierPreview and not button.isQueueButton then
             local actionType=out and "" or (button:GetAttribute("buff-action") or "")
@@ -779,6 +779,11 @@ function F:EnsureIndicators(frame,indicators,needed)
                 return
             end
             GameTooltip:SetText(button.buffName, 1, 1, 1)
+            if button.needsDemon then
+                GameTooltip:AddLine("Summon a demon to use Demonic Sacrifice.",1,.82,0,true)
+                GameTooltip:Show()
+                return
+            end
             if not button.combatOnly and button.rankBadge then
                 GameTooltip:AddLine("Rank "..button.rankBadge.." selected for this player's level.",1,.82,0)
             end
@@ -1886,9 +1891,13 @@ events:SetScript("OnEvent", function(_, event, name, success, spellID)
         F.duelActive=nil
     end
     if event=="UNIT_PET" and (not public(name) or name~="player") then return end
-    if event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" or event=="PLAYER_ENTERING_WORLD"
-        or (event=="UNIT_AURA" and (not public(name) or name=="player")) then
-        F:InvalidateShieldCharges()
+    if event=="UNIT_AURA" then
+        F:InvalidateCombatBuffs(public(name) and name or nil)
+    elseif event=="PLAYER_TARGET_CHANGED" or event=="PLAYER_FOCUS_CHANGED" then
+        F:InvalidateCombatBuffs(event=="PLAYER_TARGET_CHANGED" and "target" or "focus")
+    elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" or event=="PLAYER_ENTERING_WORLD"
+        or event=="GROUP_ROSTER_UPDATE" then
+        F:InvalidateCombatBuffs()
     end
     local trackersChanged=false
     if event=="SKILL_LINES_CHANGED" or event=="MINIMAP_UPDATE_TRACKING" or (event=="PLAYER_REGEN_ENABLED" and F.trackersPending) then

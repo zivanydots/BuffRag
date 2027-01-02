@@ -158,6 +158,7 @@ function F:BeginOptions()
 end
 function F:SaveOptions()
     if InCombatLockdown() then return false end
+    if self.options.CancelBindingCapture then self.options:CancelBindingCapture() end
     local saved,reason=self:SaveOptionBindings()
     if not saved then
         local message="Buff Rag settings are still unsaved. "..reason

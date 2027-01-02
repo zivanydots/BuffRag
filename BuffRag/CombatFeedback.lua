@@ -358,7 +358,7 @@ events:SetScript("OnEvent",function(_,event,...) F:CastFeedbackEvent(event,...) 
 function F:CreateCombatFeedbackExamples(parent,result,clock)
     local function examples(control)
         local row=CreateFrame("Frame",nil,parent)
-        row:SetPoint("LEFT",control,"LEFT",244,0)
+        row:SetPoint("LEFT",control,"LEFT",210,0)
         row:SetSize(220,26)
         return row
     end
